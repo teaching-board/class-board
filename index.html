@@ -187,7 +187,7 @@ details p{margin:8px 0}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="fb.js" defer></script>
+<script src="fb.js?v=7" defer></script>
 </head>
 <body>
 <header class="top">
@@ -772,7 +772,7 @@ async function shrinkPdf(doc,n,onp){const pp=[];
   if(!b)throw new Error('jpeg');pp.push({jpg:new Uint8Array(await b.arrayBuffer()),w,h,pw:v.width,ph:v.height});onp&&onp(i/n)}
  return makeJpegPdf(pp)}
 window.__shrinkPdf=shrinkPdf;
-async function importPdf(f,at){toast('PDF 여는 중…');const lib=await loadPdf();let buf=await f.arrayBuffer();let doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;
+async function importPdf(f,at){if(window.FB_VER!==7){toast('fb.js가 예전 버전이에요. GitHub에 새 fb.js를 올리고 몇 분 뒤 창을 다시 여세요',9000);await new Promise(r=>setTimeout(r,2500))}toast('PDF 여는 중…');const lib=await loadPdf();let buf=await f.arrayBuffer();let doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;
  const SHRINK=25*1024*1024;
  if(buf.byteLength>SHRINK){const n0=Math.min(doc.numPages,MAXP-pages.length);if(n0>0)try{const old=(buf.byteLength/1048576).toFixed(0);
    const nb=await shrinkPdf(doc,n0,r=>toast(`큰 PDF(${old}MB)라 가볍게 줄이는 중… ${Math.round(r*100)}%`,60000));

@@ -318,6 +318,7 @@
   /* ---------- assets: PDFs and photos stored in the Realtime Database itself (free plan, no Storage needed) ---------- */
   const FILE_LIMIT = 50 * 1024 * 1024, CH = 512 * 1024;
   window.FILE_LIMIT = FILE_LIMIT;
+  window.FB_VER = 7;
   const fileCache = new Map(), urlCache = new Map();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   function toB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
