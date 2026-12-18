@@ -87,6 +87,11 @@ main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;min-height:
 .th .tx.arm{background:var(--acc)}
 .thadd{flex:none;height:46px;border:1.5px dashed var(--line);border-radius:8px;background:transparent;color:var(--mute);font-weight:600;font-size:13px}
 .thadd:hover{color:var(--ink);border-color:var(--mute)}
+.rdel{flex:none;display:flex;flex-direction:column}.rdel .thadd{width:100%;height:38px;font-size:12px}
+.rdf{display:flex;flex-direction:column;gap:6px}.rdf[hidden]{display:none}
+.rdf input{width:100%;box-sizing:border-box;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:16px;background:light-dark(#fff,#2a2a2d);color:var(--ink)}
+.rdf button{height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:13px}
+.rdf #rdGo{background:#d9534f;border-color:#d9534f;color:#fff}
 .bgsw{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .bgsw button{width:34px;height:34px;border-radius:9px;border:1px solid rgba(0,0,0,.15);padding:0}
 .bgsw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--bar),0 0 0 4px var(--acc)}
@@ -295,7 +300,7 @@ const LS='tb.'+(window.CLASS_KEY||'solo');
 const PEN_C=['#1b1b1f','#e5483b','#f97316','#eab308','#0fa958','#1e6bff','#7c3aed','#ffffff'];
 const HL_C=['#f472b6','#facc15','#4ade80','#60a5fa','#a78bfa'];
 const PEN_W=[2,3.5,6],HL_W=[14,24,36];
-const ZOOMS=[1,1.25,1.5,2,2.5,3];
+const ZOOMS=[1,1.25,1.5,2,2.5,3,4],ZMAX=4;
 const MAXP=100,CHUNK=150;
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const r1=v=>Math.round(v*10)/10;
@@ -308,7 +313,7 @@ const newPage=(h=1414,col='#ffffff',st)=>({id:uid(),bg:null,h,col,st:st||paperSt
 
 let pages=[newPage(1414,"#ffffff","grid")],cur=0;
 const strokes=new Map();
-let tool='pen',penC=PEN_C[0],hlC=HL_C[0],penW=PEN_W[1],hlW=HL_W[0],zi=0,paperStyle='grid',penOnly=true;
+let tool='pen',penC=PEN_C[0],hlC=HL_C[0],penW=PEN_W[1],hlW=HL_W[0],zi=0,Z=1,paperStyle='grid',penOnly=true;
 try{if(localStorage.getItem(LS+'.finger')==='1')penOnly=false}catch(e){}
 let undoSt=[],redoSt=[];
 let me={nm:'',role:'teacher'};
@@ -352,14 +357,14 @@ function layout(){const pg=pages[cur];const aw=Math.max(240,stage.clientWidth-32
  const TW=twOf(pg),TWp=twOf(pp);
  let base;if(pp&&!narrow){const Hh=Math.min(ah,(aw-18)/(TW/pg.h+TWp/pp.h));base=Math.min(Hh*TW/pg.h,1100*TW/1000);pinW=Math.round(Hh*TWp/pp.h)}
  else{base=Math.min(aw,ah*TW/pg.h,1100*TW/1000);pinW=pp?Math.round(Math.min(aw,base)):0}
- cssW=Math.round(base*ZOOMS[zi]);cssH=Math.round(cssW*pg.h/TW);
+ cssW=Math.round(base*Z);cssH=Math.round(cssW*pg.h/TW);
  paper.style.width=cssW+'px';paper.style.height=cssH+'px';
  dpr=Math.min(window.devicePixelRatio||1,3,Math.sqrt(12e6/(cssW*cssH)));
  for(const c of[bgc,ink,ov]){c.width=Math.round(cssW*dpr);c.height=Math.round(cssH*dpr)}
  paper.style.width=(bgc.width/dpr)+'px';paper.style.height=(bgc.height/dpr)+'px';
  paper.style.transform='';{const r=paper.getBoundingClientRect(),d=window.devicePixelRatio||1,fx=((r.left*d)%1+1)%1/d,fy=((r.top*d)%1+1)%1/d;if(fx||fy)paper.style.transform=`translate(${-fx}px,${-fy}px)`}
- stage.style.placeItems=ZOOMS[zi]>1||(pp&&narrow)?'start center':'center';
- drawBg();drawInk();drawOv();drawPin();if(sel&&!moving)showBar();$('#znum').textContent=Math.round(ZOOMS[zi]*100)+'%';hq.style.display='none';hqKey='';hqSoon()}
+ stage.style.placeItems=Z>1||(pp&&narrow)?'start center':'center';
+ drawBg();drawInk();drawOv();drawPin();if(sel&&!moving)showBar();$('#znum').textContent=Math.round(Z*100)+'%';hq.style.display='none';hqKey='';hqSoon()}
 /* sharp PDF at any zoom: the part of the page that is on screen is re-drawn from the PDF at the screen's full resolution */
 const hq=document.createElement('canvas');hq.id='hq';hq.style.cssText='position:absolute;display:none;pointer-events:none;right:auto;bottom:auto;inset:auto';paper.insertBefore(hq,$('#ink'));
 let hqT=0,hqTask=null,hqKey='',hqGen=0;
@@ -525,19 +530,33 @@ function renderThumbs(){const sig=pages.map(p=>p.id+(isMat(p)?'m':'')).join(',')
   const tp=document.createElement('button');tp.className='tp';tp.type='button';tp.dataset.pin=pg.id;tp.textContent=pg.id===pinId?'옆 ✓':'옆';tp.title=pg.id===pinId?'옆 화면 닫기':'지금 페이지 옆에 같이 띄우기';tp.setAttribute('aria-label',(i+1)+'페이지 '+(pg.id===pinId?'옆 화면 닫기':'옆에 띄우기'));
   d.append(cv,n,x,tp);thumbsEl.append(d);const pg0=pg;cv.style.height=Math.round(114*pg0.h/twOf(pg0))+'px';if(thumbIO)thumbIO.observe(cv)});
  const a=document.createElement('button');a.className='thadd';a.type='button';a.id='thAdd';a.textContent='+ 연습장';a.disabled=pages.length>=MAXP;thumbsEl.append(a);
+ const rd=document.createElement('div');rd.className='rdel';rd.innerHTML='<button type="button" class="thadd" id="rdOpen">여러 장 삭제</button><div class="rdf" hidden><input id="rdIn" inputmode="text" autocomplete="off" placeholder="예: 3-10, 15"><button type="button" id="rdGo">삭제</button><button type="button" id="rdX">취소</button></div>';
+ if(pages.length<2)rd.hidden=true;thumbsEl.prepend(rd);
  drawThumbs();const c=thumbsEl.querySelector('.th.cur');if(c)c.scrollIntoView({block:'nearest'})}
 function drawThumb(cv){const pg=pages.find(p=>p.id===cv.dataset.pid);if(!pg)return;const W=114,dp=Math.min(2,window.devicePixelRatio||1);
  const TWt=twOf(pg),mt=mOf(pg),H=Math.round(W*pg.h/TWt);cv.style.height=H+'px';cv.width=Math.round(W*dp);cv.height=Math.round(H*dp);const c=cv.getContext('2d');const k=W/TWt*dp;c.setTransform(k,0,0,k,mt*k,0);paintFull(c,pg,false,cv.width);
  for(const t of TYPES)for(const s of strokes.values())if(s.p===pg.id&&s.t===t)drawStroke(c,s)}
 function drawThumbs(){if(thumbsEl.classList.contains('hide'))return;const list=thumbIO?[...thumbVis]:[...thumbsEl.querySelectorAll('canvas')];for(const cv of list)drawThumb(cv)}
 function thumbsSoon(){clearTimeout(thumbT);thumbT=setTimeout(drawThumbs,500)}
+function parseRange(t,n){const set=new Set();for(const part of String(t).replace(/[~～–—]/g,'-').split(/[,\s]+/)){if(!part)continue;const m=part.match(/^(\d+)(?:-(\d+))?$/);if(!m)return null;let a=+m[1],b=m[2]?+m[2]:a;if(a>b)[a,b]=[b,a];if(a<1||b>n)return null;for(let i=a;i<=b;i++)set.add(i-1)}return set.size?[...set].sort((x,y)=>x-y):null}
+let rdArm='';
+function deletePages(idx){const ids=new Set(idx.map(i=>pages[i].id));for(const s of[...strokes.values()])if(ids.has(s.p))strokes.delete(s.id);
+ pages=pages.filter(p=>!ids.has(p.id));if(!pages.length)pages=[newPage()];
+ if(pinId&&!pages.some(p=>p.id===pinId))pinId=null;clearSel(true);undoSt=undoSt.filter(a=>(a.strokes||a.after||[]).every(s=>pages.some(p=>p.id===s.p)));redoSt=[];updUndo();sharePages();go(Math.min(idx[0],pages.length-1));toast(idx.length+'장을 지웠어요')}
 function deletePage(i){if(pages.length===1){const p=pages[0];for(const s of[...strokes.values()])if(s.p===p.id)strokes.delete(s.id);pages=[newPage()];}
  else{const p=pages[i];for(const s of[...strokes.values()])if(s.p===p.id)strokes.delete(s.id);pages.splice(i,1)}
  if(pinId&&!pages.some(p=>p.id===pinId))pinId=null;clearSel(true);undoSt=undoSt.filter(a=>(a.strokes||a.after||[]).every(s=>pages.some(p=>p.id===s.p)));redoSt=[];updUndo();sharePages();go(Math.min(i,pages.length-1));toast('페이지를 지웠어요')}
+thumbsEl.addEventListener('keydown',e=>{if(e.target.id==='rdIn'&&e.key==='Enter'){e.preventDefault();$('#rdGo').click()}});
 thumbsEl.addEventListener('click',e=>{const tp=e.target.closest('[data-pin]');if(tp){e.stopPropagation();setPin(tp.dataset.pin===pinId?null:tp.dataset.pin);return}
  const x=e.target.closest('[data-del]');
  if(x){e.stopPropagation();const i=+x.dataset.del;if(delArm!==i){delArm=i;x.classList.add('arm');x.textContent='?';toast('한 번 더 누르면 이 페이지를 지워요');setTimeout(()=>{if(delArm===i){delArm=null;x.classList.remove('arm');x.textContent='×'}},2500);return}delArm=null;deletePage(i);return}
  if(e.target.id==='thAdd'){addPage();return}
+ if(e.target.id==='rdOpen'){e.target.hidden=true;const f=thumbsEl.querySelector('.rdf');f.hidden=false;rdArm='';const inp=$('#rdIn');inp.value='';setTimeout(()=>inp.focus(),30);return}
+ if(e.target.id==='rdX'){rdArm='';thumbSig='';renderThumbs();return}
+ if(e.target.id==='rdGo'){const t=$('#rdIn').value.trim(),idx=parseRange(t,pages.length);
+  if(!idx){toast('1~'+pages.length+' 사이로 적어 주세요. 예: 3-10, 15');return}
+  if(rdArm!==t){rdArm=t;e.target.textContent='확인';toast(idx.length+'장을 지울까요? 한 번 더 누르면 지워요');return}
+  rdArm='';deletePages(idx);return}
  const t=e.target.closest('.th');if(t){go(+t.dataset.i);if(matchMedia('(max-width:700px)').matches)thumbsEl.classList.add('hide')}});
 thumbsEl.addEventListener('keydown',e=>{const t=e.target.closest('.th');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go(+t.dataset.i)}});
 $('#thumbBtn').onclick=()=>{thumbsEl.classList.toggle('hide');drawThumbs();layout()};
@@ -578,7 +597,7 @@ function hitGroups(x,y,R,img){const pid=pages[cur].id,hit=new Set();
   for(let i=3;i<p.length;i+=3)if(segDist(x,y,p[i-3],p[i-2],p[i],p[i+1])<lim){hit.add(s.g);break}}return hit}
 function finishLasso(){const P=lasso;lasso=null;const pid=pages[cur].id;let area=0;for(let i=0,j=P.length-2;i<P.length;j=i,i+=2)area+=P[j]*P[i+1]-P[i]*P[j+1];
  let groups;
- if(P.length<8||Math.abs(area)/2<60)groups=hitGroups(P[0],P[1],10/ZOOMS[zi],true);
+ if(P.length<8||Math.abs(area)/2<60)groups=hitGroups(P[0],P[1],10/Z,true);
  else{groups=new Set();for(const s of strokes.values()){if(s.p!==pid||groups.has(s.g))continue;const p=s.t==='img'?[s.pts[0],s.pts[1],0,s.pts[3],s.pts[1],0,s.pts[3],s.pts[4],0,s.pts[0],s.pts[4],0,(s.pts[0]+s.pts[3])/2,(s.pts[1]+s.pts[4])/2,0]:s.pts,n=p.length/3;let inn=0;
   for(let i=0;i<n;i++)if(inPoly(p[i*3],p[i*3+1],P))inn++;if(inn/n>=.5)groups.add(s.g)}}
  const ids=new Set([...strokes.values()].filter(s=>s.p===pid&&groups.has(s.g)).map(s=>s.id));
@@ -589,7 +608,7 @@ ov.addEventListener('pointerdown',e=>{
  activeP=e.pointerId;try{ov.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();
  const[x,y]=toPage(e);
  if(tool==='pen'||tool==='hl'){const id=uid();drawing={id,g:id,p:pages[cur].id,c:tool==='hl'?hlC:penC,w:tool==='hl'?hlW:penW,t:tool,pts:[r1(x),r1(y),prOf(e)],pred:null,raw:null};sentN=0;lastSent=performance.now();kick()}
- else if(tool==='select'){const b=sel&&sel.p===pages[cur].id?sel.box:null,pad=8/ZOOMS[zi];
+ else if(tool==='select'){const b=sel&&sel.p===pages[cur].id?sel.box:null,pad=8/Z;
   const hr=18*twOf(pages[cur])/cssW;
   if(b&&Math.hypot(x-b[2],y-b[3])<hr){moving={mode:'scale',ax:b[0],ay:b[1],bx:b[2],by:b[3],f:1,dx:0,dy:0};$('#selbar').classList.remove('on');drawInk();kick()}
   else if(b&&x>=b[0]-pad&&x<=b[2]+pad&&y>=b[1]-pad&&y<=b[3]+pad){moving={mode:'move',sx:x,sy:y,dx:0,dy:0};$('#selbar').classList.remove('on');drawInk();kick()}
@@ -632,7 +651,7 @@ ov.addEventListener('pointerup',endPointer);ov.addEventListener('pointercancel',
 function sendLive(){if(!drawing)return;const d=drawing,n=d.pts.length/3;if(n<=sentN)return;
  const from=Math.max(sentN,n-CHUNK);emit('sp',{id:d.id,p:d.p,c:d.c,w:d.w,t:d.t,o:from,pts:d.pts.slice(from*3)});sentN=n;lastSent=performance.now()}
 function segDist(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
-function eraseAt(x,y){const pid=pages[cur].id,hit=hitGroups(x,y,10/ZOOMS[zi],false);
+function eraseAt(x,y){const pid=pages[cur].id,hit=hitGroups(x,y,10/Z,false);
  if(!hit.size)return;const rem=[...strokes.values()].filter(s=>hit.has(s.g)&&s.p===pid);removeIds(rem.map(s=>s.id));erased.push(...rem);sendRemove(rem.map(s=>s.id));refreshSel();inkSoon()}
 const LZ_HOLD=450,LZ_FADE=300;
 /* GoodNotes-style laser: marks stay while you keep pointing (lifting between strokes is fine); about a second after the last lift they all fade together */
@@ -658,7 +677,21 @@ $('#rail').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(b.dataset.w){if(tool==='hl')hlW=+b.dataset.w;else penW=+b.dataset.w;renderTools()}});
 $('#selDel').onclick=deleteSel;$('#selOff').onclick=()=>clearSel();$('#undo').onclick=undo;$('#redo').onclick=redo;$('#clear').onclick=clearPage;$('#penonly').onclick=()=>{setPenOnly(!penOnly);toast(penOnly?'손가락 필기를 껐어요. 펜·마우스로만 써져요':'손가락으로도 필기할 수 있어요')};
 $('#prev').onclick=()=>go(cur-1);$('#next').onclick=()=>go(cur+1);$('#addp').onclick=addPage;
-$('#zin').onclick=()=>{if(zi<ZOOMS.length-1){zi++;layout()}};$('#zout').onclick=()=>{if(zi>0){zi--;layout()}};
+function setZoom(z){const n=Math.max(1,Math.min(ZMAX,Math.round(z*100)/100));if(n===Z)return false;Z=n;zi=ZOOMS.reduce((b,v,i)=>Math.abs(v-Z)<Math.abs(ZOOMS[b]-Z)?i:b,0);return true}
+$('#zin').onclick=()=>{const nx=ZOOMS.find(v=>v>Z+.01)||ZMAX;if(setZoom(nx))layout()};$('#zout').onclick=()=>{const nx=[...ZOOMS].reverse().find(v=>v<Z-.01)||1;if(setZoom(nx))layout()};
+/* pinch with two fingers = zoom the board (sharp re-render), not Safari's blurry page zoom */
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+{let P=null;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
+ const fingers=e=>[...e.touches].filter(t=>t.touchType!=='stylus');
+ stage.addEventListener('touchstart',e=>{const f=fingers(e);if(f.length===2&&e.touches.length===2){const r=paper.getBoundingClientRect(),m=mid(f);
+   P={d0:Math.max(20,dist(f)),Z0:Z,m0:m,m,fx:(m[0]-r.left)/r.width,fy:(m[1]-r.top)/r.height,ox:m[0]-r.left,oy:m[1]-r.top,s:1};e.preventDefault()}},{passive:false});
+ stage.addEventListener('touchmove',e=>{if(!P)return;const f=fingers(e);if(f.length<2)return;e.preventDefault();const m=mid(f);
+   const z=Math.max(1,Math.min(ZMAX,P.Z0*dist(f)/P.d0));P.s=z/P.Z0;P.m=m;hq.style.display='none';
+   paper.style.transformOrigin=P.ox+'px '+P.oy+'px';paper.style.transform=`translate(${m[0]-P.m0[0]}px,${m[1]-P.m0[1]}px) scale(${P.s})`},{passive:false});
+ const end=e=>{if(!P||e.touches.length>=2)return;const p=P;P=null;paper.style.transformOrigin='';paper.style.transform='';
+   if(setZoom(p.Z0*p.s))layout();else hqSoon();
+   const r=paper.getBoundingClientRect();stage.scrollLeft+=r.left+p.fx*r.width-p.m[0];stage.scrollTop+=r.top+p.fy*r.height-p.m[1];hqKey='';hqSoon()};
+ stage.addEventListener('touchend',end);stage.addEventListener('touchcancel',end)}
 $('#paperSel').onchange=e=>{if(ST.includes(e.target.value))setPageBg({st:e.target.value})};$('#addPad').onclick=addPage;
 $('#newLesson').onclick=newLesson;
 const side=$('#side');
@@ -783,13 +816,13 @@ function isLocked(){const t=teacherP();return !!(t&&t.lock===true)}
 function updLock(){$('#lockBadge').hidden=!(me.role==='student'&&isLocked())}
 function answerCall(pr){const i=pages.findIndex(x=>x.id===pr.pg);if(i<0)return;
  const v='pin' in pr?(okId(pr.pin)&&pages.some(x=>x.id===pr.pin)?pr.pin:null):pinId;pinId=v;
- if(Number.isInteger(pr.z)&&pr.z>=0&&pr.z<ZOOMS.length)zi=pr.z;
+ if(isFinite(pr.zf)&&pr.zf>=1&&pr.zf<=ZMAX)setZoom(+pr.zf);else if(Number.isInteger(pr.z)&&pr.z>=0&&pr.z<ZOOMS.length)setZoom(ZOOMS[pr.z]);
  go(i,true,true);
  const sx=+pr.sx,sy=+pr.sy;requestAnimationFrame(()=>{if(isFinite(sx))stage.scrollLeft=sx*(stage.scrollWidth-stage.clientWidth);if(isFinite(sy))stage.scrollTop=sy*(stage.scrollHeight-stage.clientHeight)});
  paper.classList.remove('called');void paper.offsetWidth;paper.classList.add('called');setTimeout(()=>paper.classList.remove('called'),2000);
  toast('선생님이 이 페이지로 불렀어요')}
 function sendCall(){const fx=stage.scrollWidth>stage.clientWidth?stage.scrollLeft/(stage.scrollWidth-stage.clientWidth):0,fy=stage.scrollHeight>stage.clientHeight?stage.scrollTop/(stage.scrollHeight-stage.clientHeight):0;
- setPres({call:Date.now(),pg:pages[cur].id,pin:pinId,z:zi,sx:Math.round(fx*1000)/1000,sy:Math.round(fy*1000)/1000})}
+ setPres({call:Date.now(),pg:pages[cur].id,pin:pinId,z:zi,zf:Z,sx:Math.round(fx*1000)/1000,sy:Math.round(fy*1000)/1000})}
 $('#callBtn').onclick=()=>{if(!room||!connected){toast('실시간 연결이 되어 있을 때 쓸 수 있어요');return}sendCall();
  const n=room.peers().filter(p=>!p.sameTab&&p.kind==='viewer'&&(p.presence||{}).role==='student').length;toast(n?'학생을 지금 페이지로 불렀어요':'아직 들어온 학생이 없어요')};
 $('#lockBtn').onclick=()=>{lockOn=!lockOn;$('#lockBtn').setAttribute('aria-pressed',lockOn);setPres({lock:lockOn});if(lockOn&&room&&connected)sendCall();toast(lockOn?'고정했어요. 학생은 선생님 페이지만 볼 수 있어요':'고정을 풀었어요. 학생이 자유롭게 넘길 수 있어요')};
