@@ -753,7 +753,31 @@ const DOCOPT={cMapUrl:'pack/',cMapPacked:true,standardFontDataUrl:'pack/',wasmUr
 function loadPdf(){if(!pdfP)pdfP=import(new URL('pdf.min.js',document.baseURI).href).then(lib=>{lib.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.min.js',document.baseURI).href;return lib})
  .catch(()=>{const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';return loadScript(B+'pdf.worker.min.js').then(()=>loadScript(B+'pdf.min.js')).then(()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js';return window.pdfjsLib})});
  pdfP.catch(()=>{pdfP=null});return pdfP}
-async function importPdf(f,at){toast('PDF 여는 중…');const lib=await loadPdf();const buf=await f.arrayBuffer();const doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;
+/* big scanned PDFs: redraw each page as a lighter JPEG and write a new small PDF (keeps it under the free storage limit) */
+function makeJpegPdf(pp){const enc=new TextEncoder(),chunks=[],offs=[];let len=0;const put=x=>{const u=typeof x==='string'?enc.encode(x):x;chunks.push(u);len+=u.length};
+ const N=pp.length,obj=(id,body)=>{offs[id]=len;put(id+' 0 obj\n');for(const b of body)put(b);put('\nendobj\n')};
+ put('%PDF-1.4\n%\xff\xff\n');const kids=pp.map((_,i)=>(3+i*3)+' 0 R').join(' ');
+ obj(1,['<< /Type /Catalog /Pages 2 0 R >>']);obj(2,['<< /Type /Pages /Count '+N+' /Kids ['+kids+'] >>']);
+ pp.forEach((p,i)=>{const id=3+i*3,W=+p.pw.toFixed(2),H=+p.ph.toFixed(2),cs='q '+W+' 0 0 '+H+' 0 0 cm /Im0 Do Q';
+  obj(id,['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /Im0 '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>']);
+  obj(id+1,['<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream']);
+  obj(id+2,['<< /Type /XObject /Subtype /Image /Width '+p.w+' /Height '+p.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Interpolate true /Length '+p.jpg.length+' >>\nstream\n',p.jpg,'\nendstream'])});
+ const xo=len,tot=3+N*3;let x='xref\n0 '+tot+'\n0000000000 65535 f \n';for(let i=1;i<tot;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+ put(x+'trailer\n<< /Size '+tot+' /Root 1 0 R >>\nstartxref\n'+xo+'\n%%EOF\n');
+ const out=new Uint8Array(len);let o=0;for(const c of chunks){out.set(c,o);o+=c.length}return out.buffer}
+async function shrinkPdf(doc,n,onp){const pp=[];
+ for(let i=1;i<=n;i++){const pg=await doc.getPage(i);const v=pg.getViewport({scale:1});const sc=Math.min(210/72,2600/Math.max(v.width,v.height));const vp=pg.getViewport({scale:sc});
+  const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  await pg.render({canvasContext:x,viewport:vp}).promise;const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));const w=c.width,h=c.height;c.width=c.height=0;try{pg.cleanup()}catch(e){}
+  if(!b)throw new Error('jpeg');pp.push({jpg:new Uint8Array(await b.arrayBuffer()),w,h,pw:v.width,ph:v.height});onp&&onp(i/n)}
+ return makeJpegPdf(pp)}
+window.__shrinkPdf=shrinkPdf;
+async function importPdf(f,at){toast('PDF 여는 중…');const lib=await loadPdf();let buf=await f.arrayBuffer();let doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;
+ const SHRINK=25*1024*1024;
+ if(buf.byteLength>SHRINK){const n0=Math.min(doc.numPages,MAXP-pages.length);if(n0>0)try{const old=(buf.byteLength/1048576).toFixed(0);
+   const nb=await shrinkPdf(doc,n0,r=>toast(`큰 PDF(${old}MB)라 가볍게 줄이는 중… ${Math.round(r*100)}%`,60000));
+   if(nb.byteLength<buf.byteLength){try{doc.destroy()}catch(e){}buf=nb;doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;f=new Blob([buf],{type:'application/pdf'});toast(`${old}MB → ${(buf.byteLength/1048576).toFixed(0)}MB로 줄였어요`,3000)}}
+  catch(e){toast('PDF를 줄이지 못했어요. 원본으로 올려 볼게요',4000)}}
  if(docs.length>=40)throw new Error('PDF는 한 수업에 40개까지 넣을 수 있어요');
  toast('PDF 올리는 중…',15000);let url=null;
  const LIM=window.FILE_LIMIT||19.5*1024*1024;
