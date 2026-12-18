@@ -757,8 +757,8 @@ async function importPdf(f,at){toast('PDF 여는 중…');const lib=await loadPd
  if(docs.length>=40)throw new Error('PDF는 한 수업에 40개까지 넣을 수 있어요');
  toast('PDF 올리는 중…',15000);let url=null;
  const LIM=window.FILE_LIMIT||19.5*1024*1024;
- if(assets&&f.size<LIM){try{const r=await assets.upload(new Blob([buf],{type:'application/pdf'}));if(r)url=r.id?'/_blob/'+r.id:r.url}catch(e){}}
- if(!url||!okUrl(url)){url=URL.createObjectURL(f);if(!warnedLocal){warnedLocal=true;toast(f.size>=LIM?`PDF가 ${Math.round(LIM/1048576)}MB를 넘어서 학생에게 안 보여요. 나눠서 넣어 주세요`:'PDF를 올리지 못해서 학생에게 안 보여요. 인터넷 확인 후 다시 넣어 주세요',9000)}}
+ let upErr='';if(assets&&f.size<LIM){try{const r=await assets.upload(new Blob([buf],{type:'application/pdf'}));if(r)url=r.id?'/_blob/'+r.id:r.url}catch(e){upErr=String(e&&(e.code||e.message)||e).slice(0,60)}}
+ if(!url||!okUrl(url)){url=URL.createObjectURL(f);{toast(f.size>=LIM?`PDF가 ${(f.size/1048576).toFixed(1)}MB라 ${Math.round(LIM/1048576)}MB를 넘어서 학생에게 안 보여요. 나눠서 넣어 주세요`:'PDF를 올리지 못해서 학생에게 안 보여요 ('+(assets?upErr||'알 수 없음':'저장소 연결 안 됨')+', '+(f.size/1048576).toFixed(1)+'MB)',15000)}}
  docData.set(url,buf);docP.set(url,Promise.resolve(doc));docs.push(url);const di=docs.length-1;
  const n=Math.min(doc.numPages,MAXP-pages.length);
  for(let i=1;i<=n;i++){const pg=await doc.getPage(i);const v=pg.getViewport({scale:1});pages.splice(at+i-1,0,{id:uid(),bg:null,h:Math.round(1000*v.height/v.width),col:'#ffffff',st:'grid',d:di,n:i,m:MARG})}
