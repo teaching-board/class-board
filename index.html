@@ -315,7 +315,7 @@ let me={nm:'',role:'teacher'};
 let room=null,assets=null,connected=false,myPeer=null,ready=false,everConn=false,syncT=0,warnedSend=false,warnedLocal=false;
 const live=new Map(),lasers=new Map();
 let myTm=null,unread=0;
-let docs=[],pinId=null,syncBuf=null,syncRetried=false;const docData=new Map(),docP=new Map(),rCache=new Map(),rPend=new Set(),rFail=new Set();
+let docs=[],pinId=null,syncBuf=null,syncRetried=false;const docData=new Map(),docP=new Map(),rCache=new Map(),rPend=new Set(),rFail=new Set(),rTry=new Map();
 const TYPES=['img','hl','pen'];
 const MARG=350,MARG_C='#f3efe8';
 const mOf=pg=>pg&&pg.m>0?pg.m:0,twOf=pg=>1000+2*mOf(pg);
@@ -392,7 +392,7 @@ function getImg(url){let im=imgCache.get(url);if(!im){im=new Image();im.onload=(
 function isDark(col){if(!okCol(col))return false;const n=parseInt(col.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;return(.299*r+.587*g+.114*b)<140}
 function paintPaper(c,pg,full,px){c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.fillStyle=isMat(pg)?'#fff':(pg.col||'#fff');c.fillRect(0,0,1000,pg.h);
  if(isDoc(pg)){const T=c.getTransform(),pw=Math.max(50,Math.round(1000*T.a)),cv=pdfRender(pg,pw);
-  if(cv){c.save();c.setTransform(1,0,0,1,Math.round(T.e),Math.round(T.f));c.imageSmoothingEnabled=cv.width!==pw;c.drawImage(cv,0,0,pw,Math.round(pg.h*T.d));c.restore()}else if(full){c.fillStyle='#8a857d';c.font='22px "IBM Plex Sans KR",sans-serif';c.fillText(!docs[pg.d]||rFail.has(docs[pg.d]+'|'+pg.n)?'PDF를 불러오지 못했어요':'PDF 불러오는 중…',40,64)}return}
+  if(cv){c.save();c.setTransform(1,0,0,1,Math.round(T.e),Math.round(T.f));c.imageSmoothingEnabled=cv.width!==pw;c.drawImage(cv,0,0,pw,Math.round(pg.h*T.d));c.restore()}else if(full){c.fillStyle='#8a857d';c.font='22px "IBM Plex Sans KR",sans-serif';c.fillText(!docs[pg.d]||/^blob:/.test(docs[pg.d])&&!docData.has(docs[pg.d])?'이 PDF는 올릴 때 저장에 실패해서 다시 넣어야 해요':rFail.has(docs[pg.d]+'|'+pg.n)?'PDF를 불러오지 못했어요 · 새로고침해 보세요':'PDF 불러오는 중…',40,64)}return}
  if(pg.bg){const im=getImg(pg.bg);if(im.complete&&im.naturalWidth){c.drawImage(im,0,0,1000,pg.h)}else if(full){c.fillStyle='#8a857d';c.font='22px "IBM Plex Sans KR",sans-serif';c.fillText(im.failed?'자료를 불러오지 못했어요':'자료 불러오는 중…',40,64)}return}
  const st=pg.st||'grid';if(st==='plain')return;const dk=isDark(pg.col);c.lineWidth=full?1:2.5;
  if(st==='grid'){for(const[step,col]of[[25,dk?'rgba(255,255,255,.08)':'rgba(30,60,110,.07)'],[100,dk?'rgba(255,255,255,.16)':'rgba(30,60,110,.13)']]){if(!full&&step===25)continue;c.strokeStyle=col;c.beginPath();for(let x=step;x<1000;x+=step){c.moveTo(x,0);c.lineTo(x,pg.h)}for(let y=step;y<pg.h;y+=step){c.moveTo(0,y);c.lineTo(1000,y)}c.stroke()}}
@@ -406,9 +406,11 @@ function pdfRender(pg,px){const url=docs[pg.d];if(!url)return null;const base=ur
  if(!rPend.has(key)&&!rFail.has(base)){rPend.add(key);
   getDoc(url).then(doc=>doc.getPage(pg.n)).then(page=>{const v1=page.getViewport({scale:1}),vp=page.getViewport({scale:px/v1.width});const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
    const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);return page.render({canvasContext:x,viewport:vp}).promise.then(()=>cv)})
-  .then(cv=>{rPend.delete(key);rCache.set(key,cv);let big=0,small=0;for(const k of[...rCache.keys()].reverse()){const w=rCache.get(k).width;if(w>500){if(++big>3)rCache.delete(k)}else if(++small>40)rCache.delete(k)}
+  .then(cv=>{rPend.delete(key);rCache.set(key,cv);let big=0,small=0;for(const k of[...rCache.keys()].reverse()){const c0=rCache.get(k),w=c0.width;if(w>500?++big>2:++small>40){rCache.delete(k);c0.width=c0.height=0}}rTry.delete(base)
    if(pages[cur]&&pages[cur].id===pg.id)drawBg();thumbsSoon();pinSoon()})
-  .catch(()=>{rPend.delete(key);rFail.add(base);if(pages[cur]&&pages[cur].id===pg.id)drawBg()})}
+  .catch(()=>{rPend.delete(key);const t=(rTry.get(base)||0)+1;rTry.set(base,t);
+   if(t<=4){for(const[k,c0]of rCache)if(c0.width>500&&!k.startsWith(base)){rCache.delete(k);c0.width=c0.height=0}setTimeout(()=>{if(pages[cur]&&pages[cur].id===pg.id)drawBg()},1500*t)}
+   else{rFail.add(base);if(pages[cur]&&pages[cur].id===pg.id)drawBg()}})}
  return best}
 function drawImgObj(c,s){const p=s.pts,x=Math.min(p[0],p[3]),y=Math.min(p[1],p[4]),w=Math.abs(p[3]-p[0]),h=Math.abs(p[4]-p[1]);const im=getImg(s.src);
  if(im.complete&&im.naturalWidth){c.save();c.imageSmoothingQuality='high';c.drawImage(im,x,y,w,h);c.restore()}else{c.save();c.fillStyle='rgba(120,130,150,.12)';c.fillRect(x,y,w,h);c.fillStyle='#8a857d';c.font='18px "IBM Plex Sans KR",sans-serif';c.fillText(im.failed?'사진을 불러오지 못했어요':'사진 불러오는 중…',x+12,y+28);c.restore()}}

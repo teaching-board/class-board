@@ -318,7 +318,7 @@
         let m = null;
         for (let t = 0; t < 30 && !m; t++) { m = (await fr.child('m').once('value')).val(); if (!m) await sleep(700); }
         if (!m || !(m.n > 0)) throw new Error('missing file');
-        const parts = await Promise.all(Array.from({ length: Math.min(200, m.n) }, (_, i) => fr.child('c/' + i).once('value').then(s => fromB64(s.val()))));
+        const parts = await Promise.all(Array.from({ length: Math.min(200, m.n) }, (_, i) => (async () => { for (let t = 0; ; t++) { try { const v = (await fr.child('c/' + i).once('value')).val(); if (v == null) throw new Error('chunk'); return fromB64(v); } catch (e) { if (t >= 3) throw e; await sleep(800 * (t + 1)); } } })()));
         const all = new Uint8Array(parts.reduce((a, b) => a + b.length, 0)); let o = 0; for (const x of parts) { all.set(x, o); o += x.length; }
         return { buf: all.buffer, type: String(m.type || '') };
       })();
@@ -337,7 +337,8 @@
       async upload(blob) {
         if (blob.size > FILE_LIMIT) throw new Error('too big');
         const fid = Date.now().toString(36) + randKey(10), u8 = new Uint8Array(await blob.arrayBuffer()), n = Math.max(1, Math.ceil(u8.length / CH));
-        for (let i = 0; i < n; i++) await fref.child(fid + '/c/' + i).set(toB64(u8.subarray(i * CH, (i + 1) * CH)));
+        const put = async i => { for (let t = 0; ; t++) { try { return await fref.child(fid + '/c/' + i).set(toB64(u8.subarray(i * CH, (i + 1) * CH))); } catch (e) { if (t >= 3) throw e; await sleep(800 * (t + 1)); } } };
+        let nx = 0; await Promise.all(Array.from({ length: Math.min(3, n) }, async () => { while (nx < n) await put(nx++); }));
         await fref.child(fid + '/m').set({ type: blob.type || '', size: blob.size, n, t: Date.now() });
         fileCache.set(fid, Promise.resolve({ buf: u8.buffer, type: blob.type || '' }));
         return { url: 'fbfile:' + fid, sizeBytes: blob.size, contentType: blob.type };
