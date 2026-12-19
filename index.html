@@ -379,6 +379,20 @@ function layout(){const pg=pages[cur];const aw=Math.max(240,stage.clientWidth-32
  drawBg();drawInk();drawOv();drawPin();if(sel&&!moving)showBar();$('#znum').textContent=Math.round(Z*100)+'%';hq.style.display='none';hqKey='';hqSoon();pushView()}
 /* sharp PDF at any zoom: the part of the page that is on screen is re-drawn from the PDF at the screen's full resolution */
 const hq=document.createElement('canvas');hq.id='hq';hq.style.cssText='position:absolute;display:none;pointer-events:none;right:auto;bottom:auto;inset:auto';paper.insertBefore(hq,$('#ink'));
+/* sharp ink when zoomed: the big page canvas has to lower its resolution, so the part on screen is re-drawn at full screen resolution */
+const ihq=document.createElement('canvas'),ohq=document.createElement('canvas');
+for(const c of[ihq,ohq]){c.style.cssText='position:absolute;display:none;pointer-events:none;right:auto;bottom:auto;inset:auto'}
+paper.insertBefore(ihq,$('#ov'));paper.insertBefore(ohq,$('#ov'));
+let vpR=null,ihqT=0;
+function vpCalc(){const d=window.devicePixelRatio||1;if(dpr>=d-.01||!cssW)return null;const pr=paper.getBoundingClientRect(),sr=stage.getBoundingClientRect(),sc=pr.width/cssW||1;
+ let x0=Math.max(0,(sr.left-pr.left)/sc),y0=Math.max(0,(sr.top-pr.top)/sc),x1=Math.min(cssW,(sr.right-pr.left)/sc),y1=Math.min(cssH,(sr.bottom-pr.top)/sc);
+ x0=Math.floor(x0);y0=Math.floor(y0);x1=Math.ceil(x1);y1=Math.ceil(y1);if(x1-x0<8||y1-y0<8)return null;const W=Math.round((x1-x0)*d),H=Math.round((y1-y0)*d);if(W*H>16e6)return null;return{x0,y0,x1,y1,d,W,H}}
+function vpPlace(c,r){if(c.width!==r.W)c.width=r.W;if(c.height!==r.H)c.height=r.H;Object.assign(c.style,{display:'block',left:r.x0+'px',top:r.y0+'px',width:(r.x1-r.x0)+'px',height:(r.y1-r.y0)+'px'})}
+function vpT(c,r){const pg=pages[cur],kk=cssW/twOf(pg)*r.d;c.setTransform(kk,0,0,kk,mOf(pg)*kk-r.x0*r.d,vOf(pg)*kk-r.y0*r.d)}
+function inkHQ(){const r=vpCalc();vpR=r;if(!r){ihq.style.display='none';ohq.style.display='none';ink.style.visibility='';return}
+ vpPlace(ihq,r);const c=ihq.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,r.W,r.H);vpT(c,r);
+ const pid=pages[cur].id,hide=moving&&sel?sel.ids:null,list=[];for(const s of strokes.values())if(s.p===pid&&!(hide&&hide.has(s.id)))list.push(s);drawSet(c,list);ink.style.visibility='hidden'}
+function inkHQSoon(){clearTimeout(ihqT);ihqT=setTimeout(inkHQ,120)}
 let hqT=0,hqTask=null,hqKey='',hqGen=0;
 function hqSoon(){clearTimeout(hqT);hqT=setTimeout(renderHQ,120)}
 async function renderHQ(){const pg=pages[cur];if(!isDoc(pg)||!docs[pg.d]){hq.style.display='none';return}
@@ -463,13 +477,14 @@ function penOutline(c,s,raw){const p=smoothPts(raw,3),n=p.length/3,R=new Float32
  c.closePath();c.fill()}
 function drawInk(){const c=ink.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,ink.width,ink.height);setT(c);const pid=pages[cur].id;
  const hide=moving&&sel?sel.ids:null;
- const list=[];for(const s of strokes.values())if(s.p===pid&&!(hide&&hide.has(s.id)))list.push(s);drawSet(c,list)}
+ const list=[];for(const s of strokes.values())if(s.p===pid&&!(hide&&hide.has(s.id)))list.push(s);drawSet(c,list);if(vpR||dpr<(window.devicePixelRatio||1)-.01)inkHQ()}
 let inkQ=false;function inkSoon(){if(!inkQ){inkQ=true;requestAnimationFrame(()=>{inkQ=false;drawInk()})}}
 let rafOn=false;function kick(){if(!rafOn){rafOn=true;requestAnimationFrame(()=>{rafOn=false;if(drawOv())kick()})}}
 function drawOv(){const c=ov.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,ov.width,ov.height);setT(c);
  const pid=pages[cur].id,now=performance.now();let busy=!!drawing;
  for(const[id,l]of live){if(now-l.at>6000){live.delete(id);continue}busy=true;if(l.s.p===pid)drawStroke(c,l.s)}
- if(drawing){const dp=drawing.pred&&drawing.pred.length?drawing.pts.concat(drawing.pred):drawing.pts;const st=drawing.t==='hl'?hlStraight(dp):null;drawStroke(c,{...drawing,pts:st||dp})}
+ {const oc=ohq.getContext('2d');if(vpR){vpPlace(ohq,vpR);oc.setTransform(1,0,0,1,0,0);oc.clearRect(0,0,vpR.W,vpR.H)}else ohq.style.display='none';
+  if(drawing){const dp=drawing.pred&&drawing.pred.length?drawing.pts.concat(drawing.pred):drawing.pts;const st=drawing.t==='hl'?hlStraight(dp):null;const one={...drawing,pts:st||dp};if(vpR){vpT(oc,vpR);drawStroke(oc,one)}else drawStroke(c,one)}}
  const k1=twOf(pages[cur])/cssW;
  if(lasso&&lasso.length>3){busy=true;c.save();c.lineWidth=1.5*k1;c.setLineDash([6*k1,5*k1]);c.strokeStyle='#2563eb';c.fillStyle='rgba(37,99,235,.06)';c.beginPath();c.moveTo(lasso[0],lasso[1]);for(let i=2;i<lasso.length;i+=2)c.lineTo(lasso[i],lasso[i+1]);c.closePath();c.fill();c.stroke();c.restore()}
  if(sel&&sel.p===pid){const dx=moving?moving.dx:0,dy=moving?moving.dy:0;
@@ -1120,7 +1135,7 @@ async function connect(){
  setPres({nm:me.nm,role:me.role,pg:pages[cur].id,pin:pinId,lock:lockOn,ready:false,tma:tmAcc,tmr:null});
 }
 
-stage.addEventListener('scroll',()=>{hqSoon();pushView()},{passive:true});
+stage.addEventListener('scroll',()=>{hqSoon();pushView();if(vpR)ink.style.visibility='';inkHQSoon()},{passive:true});
 /* ---------- start ---------- */
 setPenOnly(penOnly);renderTools();updUndo();applyRole();renderPeers([]);
 new ResizeObserver(()=>layout()).observe(stage);
