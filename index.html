@@ -773,25 +773,44 @@ function makeJpegPdf(pp){const enc=new TextEncoder(),chunks=[],offs=[];let len=0
  const xo=len,tot=3+N*3;let x='xref\n0 '+tot+'\n0000000000 65535 f \n';for(let i=1;i<tot;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
  put(x+'trailer\n<< /Size '+tot+' /Root 1 0 R >>\nstartxref\n'+xo+'\n%%EOF\n');
  const out=new Uint8Array(len);let o=0;for(const c of chunks){out.set(c,o);o+=c.length}return out.buffer}
-async function shrinkPdf(doc,n,onp){const pp=[];
- for(let i=1;i<=n;i++){const pg=await doc.getPage(i);const v=pg.getViewport({scale:1});const sc=Math.min(210/72,2600/Math.max(v.width,v.height));const vp=pg.getViewport({scale:sc});
-  const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  await pg.render({canvasContext:x,viewport:vp}).promise;const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));const w=c.width,h=c.height;c.width=c.height=0;try{pg.cleanup()}catch(e){}
-  if(!b)throw new Error('jpeg');pp.push({jpg:new Uint8Array(await b.arrayBuffer()),w,h,pw:v.width,ph:v.height});onp&&onp(i/n)}
+async function shrinkPdf(doc,n,onp,budget){const pp=[];let used=0;
+ const per=budget?budget/n:Infinity;
+ for(let i=1;i<=n;i++){let pg=null,v=null;try{pg=await doc.getPage(i);v=pg.getViewport({scale:1})}catch(e){}
+  if(!v){v={width:595,height:842}}
+  let item=null;
+  for(const f of [1,.6,.35]){if(!pg)break;try{const sc=Math.min(210/72,2600/Math.max(v.width,v.height))*f;const vp=pg.getViewport({scale:sc});
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(vp.width));c.height=Math.max(1,Math.round(vp.height));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:x,viewport:vp}).promise;
+    /* keep the whole file under the storage limit: lower JPEG quality for heavy pages */
+    const left=budget?Math.max(per*.5,(budget-used)/(n-i+1)):Infinity;let b=null;
+    for(const q of [.8,.65,.5,.38]){b=await new Promise(r=>c.toBlob(r,'image/jpeg',q));if(!b||b.size<=left*1.15)break}
+    const w=c.width,h=c.height;c.width=c.height=0;if(!b)throw new Error('jpeg');
+    item={jpg:new Uint8Array(await b.arrayBuffer()),w,h,pw:v.width,ph:v.height};break}catch(e){}}
+  try{pg&&pg.cleanup()}catch(e){}
+  if(!item){/* page could not be drawn: keep a blank page so page numbers stay the same */
+   const c=document.createElement('canvas');c.width=600;c.height=Math.round(600*v.height/v.width);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#999';x.font='20px sans-serif';x.fillText(i+'쪽을 줄이지 못했어요',30,50);
+   const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.7));item={jpg:new Uint8Array(await b.arrayBuffer()),w:c.width,h:c.height,pw:v.width,ph:v.height};c.width=c.height=0}
+  used+=item.jpg.length;pp.push(item);if(i%8===0){try{doc.cleanup()}catch(e){}}onp&&onp(i/n)}
  return makeJpegPdf(pp)}
 window.__shrinkPdf=shrinkPdf;
-async function importPdf(f,at){if(window.FB_VER!==7){toast('fb.js가 예전 버전이에요. GitHub에 새 fb.js를 올리고 몇 분 뒤 창을 다시 여세요',9000);await new Promise(r=>setTimeout(r,2500))}toast('PDF 여는 중…');const lib=await loadPdf();let buf=await f.arrayBuffer();let doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;
- if(docs.length>=40)throw new Error('PDF는 한 수업에 40개까지 넣을 수 있어요');
- const SHRINK=25*1024*1024,big=buf.byteLength>SHRINK,n0=Math.min(doc.numPages,MAXP-pages.length);
+async function importPdf(f,at){if(window.FB_VER!==7){toast('fb.js가 예전 버전이에요. GitHub에 새 fb.js를 올리고 몇 분 뒤 창을 다시 여세요',9000);await new Promise(r=>setTimeout(r,2500))}toast('PDF 여는 중…');const lib=await loadPdf();if(docs.length>=40)throw new Error('PDF는 한 수업에 40개까지 넣을 수 있어요');
+ const SHRINK=25*1024*1024,big=f.size>SHRINK;
+ /* huge files: don't copy the whole file in memory (iPad would run out) — pdf.js reads it from the file itself */
+ let buf=null,doc,bigUrl=null;
+ if(big){bigUrl=URL.createObjectURL(f);doc=await lib.getDocument({...DOCOPT,url:bigUrl,disableAutoFetch:true,rangeChunkSize:1<<20}).promise}
+ else{buf=await f.arrayBuffer();doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise}
+ const n0=Math.min(doc.numPages,MAXP-pages.length);
  /* same file already uploaded for this student → reuse it instead of storing it again */
  let key='',url=null,reused=false;
- try{const d=await crypto.subtle.digest('SHA-256',buf);key='p'+[...new Uint8Array(d)].slice(0,15).map(b=>b.toString(16).padStart(2,'0')).join('')+(big?'s'+n0:'')}catch(e){}
+ try{const hb=big?await new Blob([String(f.size)+'|',f.slice(0,2<<20),f.slice(Math.max(0,f.size-(2<<20)))]).arrayBuffer():buf;const d=await crypto.subtle.digest('SHA-256',hb);key='p'+[...new Uint8Array(d)].slice(0,15).map(b=>b.toString(16).padStart(2,'0')).join('')+(big?'s'+n0:'')}catch(e){}
  if(key&&window.__fbHasFile){const u=await window.__fbHasFile(key);if(u){try{toast('이미 올린 PDF예요. 바로 넣을게요…',8000);const d2=await getDoc(u);try{doc.destroy()}catch(e){}doc=d2;url=u;reused=true}catch(e){}}}
  if(!reused){
- if(big&&n0>0){try{const old=(buf.byteLength/1048576).toFixed(0);
-   const nb=await shrinkPdf(doc,n0,r=>toast(`큰 PDF(${old}MB)라 가볍게 줄이는 중… ${Math.round(r*100)}%`,60000));
-   if(nb.byteLength<buf.byteLength){try{doc.destroy()}catch(e){}buf=nb;doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;f=new Blob([buf],{type:'application/pdf'});toast(`${old}MB → ${(buf.byteLength/1048576).toFixed(0)}MB로 줄였어요`,3000)}}
+ if(big&&n0>0){try{const old=(f.size/1048576).toFixed(0);
+   const LIMb=(window.FILE_LIMIT||19.5*1048576)*.9;
+   const nb=await shrinkPdf(doc,n0,r=>toast(`큰 PDF(${old}MB)라 가볍게 줄이는 중… ${Math.round(r*100)}%`+(n0<doc.numPages?` (앞 ${n0}쪽)`:''),60000),LIMb);
+   if(nb.byteLength<f.size){try{doc.destroy()}catch(e){}if(bigUrl){URL.revokeObjectURL(bigUrl);bigUrl=null}buf=nb;doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;f=new Blob([buf],{type:'application/pdf'});toast(`${old}MB → ${(buf.byteLength/1048576).toFixed(0)}MB로 줄였어요`,3000)}}
   catch(e){toast('PDF를 줄이지 못했어요. 원본으로 올려 볼게요',4000)}}
+ if(!buf){if(bigUrl)URL.revokeObjectURL(bigUrl);toast('PDF가 너무 커서 아이패드에서 줄이지 못했어요. 쪽수를 나눠서 넣어 주세요',12000);try{doc.destroy()}catch(e){}return 0}
  toast('PDF 올리는 중…',15000);
  const LIM=window.FILE_LIMIT||19.5*1024*1024;
  let upErr='';if(assets&&f.size<LIM){try{const r=await assets.upload(new Blob([buf],{type:'application/pdf'}),{key});if(r){url=r.id?'/_blob/'+r.id:r.url;reused=!!r.reused}}catch(e){upErr=String(e&&(e.code||e.message)||e).slice(0,60)}}
