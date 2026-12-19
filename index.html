@@ -453,7 +453,21 @@ function drawSet(c,list){const hl=new Map();for(const s of list){if(s.t==='img')
  for(const a of hl.values()){if(a.length===1){hlBand(c,a[0].c,a[0].w,a[0].pts);continue}a.sort((x,y)=>{const i=+(String(x.id).split('.')[1]||-1),j=+(String(y.id).split('.')[1]||-1);return i-j});
   const pts=[];for(const s of a){const q=s.pts;pts.push(...(pts.length?q.slice(3):q))}hlBand(c,a[0].c,a[0].w,pts)}
  for(const s of list)if(s.t==='pen')drawStroke(c,s)}
-function drawStroke(c,s){if(s.t==='img'){drawImgObj(c,s);return}const n=s.pts.length/3;if(!n)return;if(s.t==='hl'){hlBand(c,s.c,s.w,s.pts);return}const p=s.pts;c.strokeStyle=s.c;c.fillStyle=s.c;c.lineCap='round';c.lineJoin='round';
+/* clean pen line ends: drop the jitter knot where the pencil lands/lifts and tiny hooks that flick back at the start or end */
+function dehook(p,w){const n=p.length/3;if(n<4)return p;const T=Math.max(1.2,w*.7),H=Math.max(4,w*2.6),X=i=>p[i*3],Y=i=>p[i*3+1];
+ let s=1;while(s<n-1&&Math.hypot(X(s)-X(0),Y(s)-Y(0))<T)s++;let e=n-2;while(e>s&&Math.hypot(X(e)-X(n-1),Y(e)-Y(n-1))<T)e--;
+ const idx=[0];for(let i=s;i<=e;i++)idx.push(i);idx.push(n-1);
+ const hook=(ids)=>{/* look within H from the end of ids[0]: if the line turns back sharply, cut that piece off */
+  const m=ids.length;if(m<4)return 0;let d=0,cut=0;for(let j=1;j<m-1&&d<H;j++){d+=Math.hypot(X(ids[j])-X(ids[j-1]),Y(ids[j])-Y(ids[j-1]));
+   let k=j+1,dd=0;while(k<m-1&&dd<H){dd+=Math.hypot(X(ids[k])-X(ids[k-1]),Y(ids[k])-Y(ids[k-1]));k++}
+   const ax=X(ids[j])-X(ids[0]),ay=Y(ids[j])-Y(ids[0]),bx=X(ids[k])-X(ids[j]),by=Y(ids[k])-Y(ids[j]),la=Math.hypot(ax,ay),lb=Math.hypot(bx,by);
+   if(la>.3&&la<w*2+1.5&&lb>la*1.3&&(ax*bx+ay*by)/(la*lb)<-.4)cut=j}return cut};
+ let ids=idx;const c0=hook(ids);if(c0)ids=ids.slice(c0);const r=[...ids].reverse(),c1=hook(r);if(c1)ids=r.slice(c1).reverse();
+ if(ids.length===n)return p;const o=[];for(const i of ids)o.push(p[i*3],p[i*3+1],p[i*3+2]);return o}
+/* pen: one smooth stroked line (round ends and joins), steady width like a ballpoint */
+function penLine(c,s){const p0=dehook(s.pts,s.w),n0=p0.length/3;const p=n0>3?smoothPts(p0,3):p0,n=p.length/3;c.save();c.strokeStyle=s.c;c.lineWidth=s.w;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(p[0],p[1]);
+ if(n===1)c.lineTo(p[0]+.01,p[1]);else if(n===2)c.lineTo(p[3],p[4]);else{for(let i=1;i<n-1;i++){const x=p[i*3],y=p[i*3+1];c.quadraticCurveTo(x,y,(x+p[i*3+3])/2,(y+p[i*3+4])/2)}c.lineTo(p[n*3-3],p[n*3-2])}c.stroke();c.restore()}
+function drawStroke(c,s){if(s.t==='img'){drawImgObj(c,s);return}const n=s.pts.length/3;if(!n)return;if(s.t==='hl'){hlBand(c,s.c,s.w,s.pts);return}if(s.t==='pen'){penLine(c,s);return}const p=s.pts;c.strokeStyle=s.c;c.fillStyle=s.c;c.lineCap='round';c.lineJoin='round';
  if(s.t==='hl'){c.save();c.globalAlpha=.35;c.lineWidth=s.w;c.beginPath();c.moveTo(p[0],p[1]);if(n===1)c.lineTo(p[0]+.01,p[1]);
   for(let i=1;i<n;i++){const x=p[i*3],y=p[i*3+1];if(i<n-1)c.quadraticCurveTo(x,y,(x+p[i*3+3])/2,(y+p[i*3+4])/2);else c.lineTo(x,y)}c.stroke();c.restore();return}
  penOutline(c,s,p)}
