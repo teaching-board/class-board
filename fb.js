@@ -34,6 +34,9 @@
   .fbv .st .nm small{color:var(--mute,#6d6962)}
   .fbv .link{width:100%;font-size:13px;height:38px;margin-top:6px}
   .fbv .empty{color:var(--mute,#6d6962);padding:8px 0}
+  .fbv .usage{padding:4px 0 14px;display:flex;flex-direction:column;gap:6px;font-size:14px}.fbv .usage small{color:var(--mute,#6d6962);line-height:1.5}
+  .fbv .usage.warn small{color:#c0392b;font-weight:600}.fbv .ubar{height:10px;border-radius:6px;background:rgba(0,0,0,.08);overflow:hidden}.fbv .ubar i{display:block;height:100%;border-radius:6px}
+  .fbv .use{margin-left:4px}
   .fbv .top2{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
   .fbmsg{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk,#e7e3dc);padding:20px;font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;text-align:center;color:var(--ink,#1d1c1a)}
   .vgrp{display:flex;align-items:center;gap:2px;background:var(--chip,#efebe4);border-radius:10px;padding:2px}
@@ -136,8 +139,23 @@
       rows.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
       list.textContent = '';
       if (!rows.length) { list.append(el('div', { class: 'empty' }, '아직 학생이 없어요. 위에서 학생을 추가해 주세요.')); return; }
-      for (const r of rows) list.append(studentRow(r, user));
+      const total = el('div', { class: 'usage' }, '저장 공간 계산 중…'); list.append(total);
+      const sizes = [];
+      for (const r of rows) { const row = studentRow(r, user); list.append(row); sizes.push(classUsage(r.k).then(b => { const sm = row.querySelector('.use'); if (sm) sm.textContent = '· 약 ' + mb(b); return b; }, () => 0)); }
+      Promise.all(sizes).then(a => { const b = a.reduce((x, y) => x + y, 0), pc = Math.min(100, b / (1024 * 1048576) * 100);
+        total.textContent = ''; total.append(el('div', { class: 'ut' }, el('b', null, '저장 공간'), ' 약 ' + mb(b) + ' / 1GB (' + pc.toFixed(pc < 10 ? 1 : 0) + '%)'),
+          el('div', { class: 'ubar' }, el('i', { style: 'width:' + Math.max(1, pc) + '%;background:' + (pc >= 80 ? '#d9534f' : pc >= 60 ? '#e0a030' : '#3a9a5b') })),
+          el('small', null, pc >= 80 ? '거의 찼어요! 가득 차면 이번 달 동안 모든 수업이 멈춰요. 학생들이 기록을 PDF로 저장한 뒤 끝난 학생을 삭제해 주세요.' : '대략적인 값이에요. 정확한 값은 Firebase 콘솔 → Realtime Database → Usage에서 볼 수 있어요.'));
+        if (pc >= 80) total.classList.add('warn'); });
     }, e => { list.textContent = ''; list.append(el('div', { class: 'err' }, errKo(e))); });
+  }
+  const mb = b => b >= 1048576 * 100 ? Math.round(b / 1048576) + 'MB' : (b / 1048576).toFixed(1) + 'MB';
+  async function classUsage(k) {
+    const [f, l] = await Promise.all([rdb.ref('classes/' + k + '/db/zfiles').once('value'), rdb.ref('classes/' + k + '/db/lessons').once('value')]);
+    let b = 0;
+    f.forEach(c => { try { b += (+JSON.parse(c.val().j).size || 0) * 1.37; } catch (e) { } });
+    l.forEach(c => { try { const d = JSON.parse(c.val().j); b += +d.bytes > 0 ? +d.bytes * 1.15 : (+d.strokes || 0) * 450; } catch (e) { } });
+    return b;
   }
   function studentRow(r, user) {
     const link = BASE + '#k=' + r.k;
@@ -162,7 +180,7 @@
     const errB = el('div', { class: 'err' });
     function alertRow(e) { errB.textContent = errKo(e); }
     return el('div', { class: 'st' },
-      el('div', { class: 'nm' }, nameB, el('small', null, nowTxt(r.t) + ' 추가'), linkIn, errB),
+      el('div', { class: 'nm' }, nameB, el('small', null, nowTxt(r.t) + ' 추가', el('span', { class: 'use' }, '')), linkIn, errB),
       el('div', { class: 'row2' }, el('button', { class: 'b p', type: 'button', onclick: () => { location.href = link; location.reload(); } }, '수업 열기'), copy, ren, del));
   }
 
@@ -351,16 +369,20 @@
     if (!urlCache.has(url)) { const p = window.__fbFetchFile(url).then(r => URL.createObjectURL(new Blob([r.buf], { type: r.type }))); p.catch(() => urlCache.delete(url)); urlCache.set(url, p); }
     return urlCache.get(url);
   };
+  window.__fbHasFile = async key => { try { if (!KEY || !/^[a-z0-9]{16,36}$/.test(key)) return null; const m = (await rdb.ref('classes/' + KEY + '/files/' + key + '/m').once('value')).val(); return m && m.n > 0 ? 'fbfile:' + key : null; } catch (e) { return null; } };
   function makeAssets(k) {
     const fref = rdb.ref('classes/' + k + '/files');
     return {
-      async upload(blob) {
+      async upload(blob, opt) {
         if (blob.size > FILE_LIMIT) throw new Error('too big');
-        const fid = Date.now().toString(36) + randKey(10), u8 = new Uint8Array(await blob.arrayBuffer()), n = Math.max(1, Math.ceil(u8.length / CH));
+        const key = opt && typeof opt.key === 'string' && /^[a-z0-9]{16,36}$/.test(opt.key) ? opt.key : '';
+        if (key) { try { const ex = (await fref.child(key + '/m').once('value')).val(); if (ex && ex.n > 0) return { url: 'fbfile:' + key, sizeBytes: +ex.size || 0, contentType: ex.type || '', reused: true }; } catch (e) { } }
+        const fid = key || Date.now().toString(36) + randKey(10), u8 = new Uint8Array(await blob.arrayBuffer()), n = Math.max(1, Math.ceil(u8.length / CH));
         const put = async i => { for (let t = 0; ; t++) { try { return await fref.child(fid + '/c/' + i).set(toB64(u8.subarray(i * CH, (i + 1) * CH))); } catch (e) { if (t >= 3) throw e; await sleep(800 * (t + 1)); } } };
         let nx = 0, done = 0; const prog = () => { if (n > 2 && window.__toast) window.__toast('PDF·사진 올리는 중… ' + Math.round(100 * done / n) + '%', 60000); }; prog();
         await Promise.all(Array.from({ length: Math.min(4, n) }, async () => { while (nx < n) { await put(nx++); done++; prog(); } }));
         await fref.child(fid + '/m').set({ type: blob.type || '', size: blob.size, n, t: Date.now() });
+        rdb.ref('classes/' + k + '/db/zfiles/' + fid).set({ j: JSON.stringify({ size: blob.size, t: Date.now() }), o: Date.now() }).catch(() => { });
         fileCache.set(fid, Promise.resolve({ buf: u8.buffer, type: blob.type || '' }));
         idbPut(fid, { buf: u8.buffer, type: blob.type || '' });
         return { url: 'fbfile:' + fid, sizeBytes: blob.size, contentType: blob.type };

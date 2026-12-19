@@ -92,6 +92,14 @@ main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;min-height:
 .rdf input{width:100%;box-sizing:border-box;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:16px;background:light-dark(#fff,#2a2a2d);color:var(--ink)}
 .rdf button{height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:13px}
 .rdf #rdGo{background:#d9534f;border-color:#d9534f;color:#fff}
+.rv{position:fixed;inset:0;z-index:500;background:var(--bg,#f6f3ee);display:flex;flex-direction:column}.rv[hidden]{display:none}
+.rvbar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.rvt{font-size:17px;white-space:nowrap}.rvtabs{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:120px;padding:2px}
+.rvtabs button{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:14px}
+.rvtabs button.on{background:var(--ink);color:var(--bg,#fff);border-color:var(--ink)}.rvbtns{display:flex;gap:8px}
+.rvinfo{padding:8px 16px;color:var(--mute);font-size:14px}
+.rvpages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;gap:16px;padding:8px 16px 40px}
+.rvp{flex:none;max-width:100%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);display:grid;place-items:center;color:#999;font-size:13px}.rvp img{width:100%;height:100%;display:block}
 .bgsw{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .bgsw button{width:34px;height:34px;border-radius:9px;border:1px solid rgba(0,0,0,.15);padding:0}
 .bgsw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--bar),0 0 0 4px var(--acc)}
@@ -261,7 +269,7 @@ details p{margin:8px 0}
   </section>
   <section>
    <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">수업 기록</h2><span id="recState"></span></div>
-   <p class="sub">서버에 저장돼서 창을 닫아도 남아요. 수업 중엔 1분마다 자동 저장되고, 끝나면 "수업 마치기"를 눌러요. 학생은 언제든 이 링크에서 회차별로 열어 복습할 수 있어요.</p>
+   <p class="sub">서버에 저장돼서 창을 닫아도 남아요. 수업 중엔 1분마다 자동 저장되고, 끝나면 "수업 마치기"를 눌러요. 학생은 언제든 "보기"로 회차별 필기를 다시 보고, PDF로 저장할 수 있어요.</p>
    <div class="row" style="margin-top:8px"><button class="btn" id="recSave">지금 저장</button><button class="btn pri" id="recEnd">수업 마치기</button></div>
    <div class="recs" id="recs"><div class="sub">기록 저장소에 연결하는 중…</div></div>
   </section>
@@ -773,20 +781,26 @@ async function shrinkPdf(doc,n,onp){const pp=[];
  return makeJpegPdf(pp)}
 window.__shrinkPdf=shrinkPdf;
 async function importPdf(f,at){if(window.FB_VER!==7){toast('fb.js가 예전 버전이에요. GitHub에 새 fb.js를 올리고 몇 분 뒤 창을 다시 여세요',9000);await new Promise(r=>setTimeout(r,2500))}toast('PDF 여는 중…');const lib=await loadPdf();let buf=await f.arrayBuffer();let doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;
- const SHRINK=25*1024*1024;
- if(buf.byteLength>SHRINK){const n0=Math.min(doc.numPages,MAXP-pages.length);if(n0>0)try{const old=(buf.byteLength/1048576).toFixed(0);
+ if(docs.length>=40)throw new Error('PDF는 한 수업에 40개까지 넣을 수 있어요');
+ const SHRINK=25*1024*1024,big=buf.byteLength>SHRINK,n0=Math.min(doc.numPages,MAXP-pages.length);
+ /* same file already uploaded for this student → reuse it instead of storing it again */
+ let key='',url=null,reused=false;
+ try{const d=await crypto.subtle.digest('SHA-256',buf);key='p'+[...new Uint8Array(d)].slice(0,15).map(b=>b.toString(16).padStart(2,'0')).join('')+(big?'s'+n0:'')}catch(e){}
+ if(key&&window.__fbHasFile){const u=await window.__fbHasFile(key);if(u){try{toast('이미 올린 PDF예요. 바로 넣을게요…',8000);const d2=await getDoc(u);try{doc.destroy()}catch(e){}doc=d2;url=u;reused=true}catch(e){}}}
+ if(!reused){
+ if(big&&n0>0){try{const old=(buf.byteLength/1048576).toFixed(0);
    const nb=await shrinkPdf(doc,n0,r=>toast(`큰 PDF(${old}MB)라 가볍게 줄이는 중… ${Math.round(r*100)}%`,60000));
    if(nb.byteLength<buf.byteLength){try{doc.destroy()}catch(e){}buf=nb;doc=await lib.getDocument({...DOCOPT,data:new Uint8Array(buf).slice()}).promise;f=new Blob([buf],{type:'application/pdf'});toast(`${old}MB → ${(buf.byteLength/1048576).toFixed(0)}MB로 줄였어요`,3000)}}
   catch(e){toast('PDF를 줄이지 못했어요. 원본으로 올려 볼게요',4000)}}
- if(docs.length>=40)throw new Error('PDF는 한 수업에 40개까지 넣을 수 있어요');
- toast('PDF 올리는 중…',15000);let url=null;
+ toast('PDF 올리는 중…',15000);
  const LIM=window.FILE_LIMIT||19.5*1024*1024;
- let upErr='';if(assets&&f.size<LIM){try{const r=await assets.upload(new Blob([buf],{type:'application/pdf'}));if(r)url=r.id?'/_blob/'+r.id:r.url}catch(e){upErr=String(e&&(e.code||e.message)||e).slice(0,60)}}
+ let upErr='';if(assets&&f.size<LIM){try{const r=await assets.upload(new Blob([buf],{type:'application/pdf'}),{key});if(r){url=r.id?'/_blob/'+r.id:r.url;reused=!!r.reused}}catch(e){upErr=String(e&&(e.code||e.message)||e).slice(0,60)}}
  if(!url||!okUrl(url)){url=URL.createObjectURL(f);{toast(f.size>=LIM?`PDF가 ${(f.size/1048576).toFixed(1)}MB라 ${Math.round(LIM/1048576)}MB를 넘어서 학생에게 안 보여요. 나눠서 넣어 주세요`:'PDF를 올리지 못해서 학생에게 안 보여요 ('+(assets?upErr||'알 수 없음':'저장소 연결 안 됨')+', '+(f.size/1048576).toFixed(1)+'MB)',15000)}}
- docData.set(url,buf);docP.set(url,Promise.resolve(doc));docs.push(url);const di=docs.length-1;
+ if(!reused)docData.set(url,buf);}
+ docP.set(url,Promise.resolve(doc));let di=docs.indexOf(url);if(di<0){docs.push(url);di=docs.length-1}
  const n=Math.min(doc.numPages,MAXP-pages.length);
  for(let i=1;i<=n;i++){const pg=await doc.getPage(i);const v=pg.getViewport({scale:1});pages.splice(at+i-1,0,{id:uid(),bg:null,h:Math.round(1000*v.height/v.width),col:'#ffffff',st:'grid',d:di,n:i,m:MARG})}
- toast(n<doc.numPages?`PDF ${doc.numPages}쪽 중 ${n}쪽을 넣었어요 (최대 ${MAXP}장)`:`PDF ${n}쪽을 넣었어요`);return n}
+ toast((reused?'용량을 쓰지 않고 ':'')+(n<doc.numPages?`PDF ${doc.numPages}쪽 중 ${n}쪽을 넣었어요 (최대 ${MAXP}장)`:`PDF ${n}쪽을 넣었어요`));return n}
 
 /* ---------- chat, peers, timer ---------- */
 const EMPTY_CHAT='링크나 숙제 범위를 여기에 남겨요.';
@@ -888,7 +902,7 @@ async function saveRecord(manual){
  const by=new Map(pages.map(p=>[p.id,[]]));for(const x of strokes.values()){if(x.t==='img'&&!okUrl(x.src))continue;const l=by.get(x.p);if(l)l.push(x)}
  const chat=[...document.querySelectorAll('#msgs .m')].slice(-150).map(m=>{const b=m.querySelector('b');const n=b?b.textContent:'';return{n,t:(m.querySelector('.tx')||m).textContent.slice(n.length,n.length+300)}});
  const pc={},jobs=[];let total=0;
- for(const[pid,list]of by){total+=list.length;const js=JSON.stringify(list),h=hashStr(js);const ch=list.length?pageChunksOf(list):[];pc[pid]=ch.length;
+ let bytes=0;for(const[pid,list]of by){total+=list.length;const js=JSON.stringify(list),h=hashStr(js);bytes+=js.length;const ch=list.length?pageChunksOf(list):[];pc[pid]=ch.length;
   if(sigs.get(pid)!==h)jobs.push({pid,h,ch,old:oldPc[pid]||0})}
  const gone=Object.keys(oldPc).filter(pid=>!by.has(pid));
  const dur=curDur()||Math.max(0,Date.now()-recStarted);
@@ -897,7 +911,7 @@ async function saveRecord(manual){
    for(let k=j.ch.length;k<j.old;k++)await retry(()=>db.doc(base+'/pg/'+j.pid+'_'+k).delete());sigs.set(j.pid,j.h)}
   for(const pid of gone){for(let k=0;k<(oldPc[pid]||0);k++)await retry(()=>db.doc(base+'/pg/'+pid+'_'+k).delete());sigs.delete(pid)}
   await retry(()=>db.doc(base+'/parts/head').set({v:2,pages:sharedPages(),docs:sharedDocs(),chat,pc}));
-  await retry(()=>db.doc(base).set({title:recTitle(recStarted),startedAt:recStarted,savedAt:Date.now(),durMs:dur,pages:pages.length,strokes:total,v:2,teacher:me.role==='teacher'?me.nm:'',students:[...recStudents].slice(0,6)}));
+  await retry(()=>db.doc(base).set({title:recTitle(recStarted),startedAt:recStarted,savedAt:Date.now(),durMs:dur,pages:pages.length,strokes:total,bytes,v:2,teacher:me.role==='teacher'?me.nm:'',students:[...recStudents].slice(0,6)}));
   if(recId===id){recPc=pc;recDirty=false;saveRecMeta()}recFailed=false;
   const t=new Date();setRecState('저장됨 '+two(t.getHours())+':'+two(t.getMinutes()));if(manual)toast('수업 기록을 저장했어요');return true}
  catch(e){recFailed=true;const c=e&&e.code||'오류';const full=c==='quota_exceeded';setRecState(full?'저장 공간 가득 참':document.hidden?'잠시 뒤 다시 저장':'저장 실패 · 곧 다시 시도');
@@ -911,8 +925,9 @@ function renderRecs(){const box=$('#recs');box.textContent='';recNo=new Map([...
   const sm=document.createElement('small');const st=Array.isArray(r.students)?r.students.filter(x=>typeof x==='string').map(x=>x.slice(0,12)).join(', '):'';
   sm.textContent=[durTxt(+r.durMs),(+r.pages||0)+'쪽',st].filter(Boolean).join(' · ');t.append(b,sm);
   const x=document.createElement('button');x.type='button';x.textContent='삭제';x.dataset.del=r.id;if(me.role!=='teacher')x.hidden=true;
-  if(r.id===recId){const n=document.createElement('span');n.className='now';n.textContent='지금 화면';n.title='지금 칠판에 열려 있는 수업이에요';d.append(t,n,x)}
-  else{const o=document.createElement('button');o.type='button';o.textContent='열기';o.dataset.open=r.id;d.append(t,o,x)}
+  const vw=document.createElement('button');vw.type='button';vw.textContent='보기';vw.dataset.view=r.id;vw.className='vw';
+  if(r.id===recId){const n=document.createElement('span');n.className='now';n.textContent='지금 화면';n.title='지금 칠판에 열려 있는 수업이에요';d.append(t,n,vw,x)}
+  else{const o=document.createElement('button');o.type='button';o.textContent='열기';o.dataset.open=r.id;if(me.role!=='teacher')o.hidden=true;d.append(t,vw,o,x)}
   d.dataset.id=r.id;box.append(d)}
  if(recList.length===1&&recList[0].id===recId){const h=document.createElement('div');h.className='sub';h.style.marginTop='4px';h.textContent='지금 수업이 저장돼 있어요. 끝나면 "수업 마치기"를 누르세요. 이 기록은 1회차로 남고 다음 수업은 2회차가 돼요.';box.append(h)}}
 async function openRecord(id){
@@ -936,10 +951,62 @@ async function deleteRecord(id){try{const ms=await db.doc('lessons/'+id).get();c
   const hs=await db.doc('lessons/'+id+'/parts/head').get();const pcd=hs.exists&&hs.data().pc&&typeof hs.data().pc==='object'?hs.data().pc:{};for(const pid of Object.keys(pcd).slice(0,MAXP))if(okId(pid))for(let k=0;k<Math.min(50,+pcd[pid]||0);k++)await retry(()=>db.doc('lessons/'+id+'/pg/'+pid+'_'+k).delete());
   for(let i=0;i<n;i++)await db.doc('lessons/'+id+'/parts/p'+i).delete();await db.doc('lessons/'+id+'/parts/head').delete();await db.doc('lessons/'+id).delete();
   if(recId===id){recId=null;recParts=0;recSig=new Map();recPc={};recStarted=Date.now();saveRecMeta();recDirty=true}toast('기록을 지웠어요')}catch(e){toast('기록을 지우지 못했어요')}}
-$('#recs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!db)return;const key=(b.dataset.open?'o':'d')+(b.dataset.open||b.dataset.del);
+$('#recs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!db)return;if(b.dataset.view){openViewer(b.dataset.view);return}const key=(b.dataset.open?'o':'d')+(b.dataset.open||b.dataset.del);
  if(recArm!==key){recArm=key;document.querySelectorAll('#recs button.arm').forEach(x=>{x.classList.remove('arm');x.textContent=x.dataset.open?'열기':'삭제'});b.classList.add('arm');b.textContent=b.dataset.open?'한 번 더':'정말?';
   toast(b.dataset.open?'한 번 더 누르면 지금 칠판 대신 이 수업을 열어요 (지금 수업은 먼저 저장돼요)':'한 번 더 누르면 이 기록을 지워요');setTimeout(()=>{if(recArm===key){recArm=null;renderRecs()}},3000);return}
  recArm=null;const row=b.closest('.rec');if(b.dataset.open){if(row)row.classList.add('loading');b.textContent='여는 중…';b.disabled=true;openRecord(b.dataset.open).finally(()=>renderRecs())}else deleteRecord(b.dataset.del)});
+
+/* ===== 회차별 보기 + PDF로 저장 (doesn't touch the live board) ===== */
+async function loadRecData(id){const ms=await retry(()=>db.doc('lessons/'+id).get());if(!ms.exists)throw new Error('none');const m=ms.data();
+ const hs=await retry(()=>db.doc('lessons/'+id+'/parts/head').get());const h=hs.exists?hs.data():{};
+ const ps=(Array.isArray(h.pages)?h.pages:[]).slice(0,MAXP).map(cleanPage).filter(Boolean);const per=new Map(ps.map(p=>[p.id,[]]));
+ const add=(a,arr)=>{if(Array.isArray(a))for(const x of a){const c=cleanStroke(x);if(c)arr.push(c)}};
+ if(h.pc&&typeof h.pc==='object'){let q=[...ps];await Promise.all(Array.from({length:4},async()=>{while(q.length){const p=q.shift();const n=Math.min(50,+h.pc[p.id]||0);for(let k=0;k<n;k++){const d=await retry(()=>db.doc('lessons/'+id+'/pg/'+p.id+'_'+k).get());if(d.exists)add(d.data().strokes,per.get(p.id))}}}))}
+ else{const tmp=[];const np=Math.min(200,+m.parts||0);for(let i=0;i<np;i++){const d=await retry(()=>db.doc('lessons/'+id+'/parts/p'+i).get());if(d.exists)add(d.data().strokes,tmp)}for(const x of tmp){const l=per.get(x.p);if(l)l.push(x)}}
+ return{m,pages:ps,per,docs:cleanDocs(h.docs)}}
+function imgReady(url){return new Promise(res=>{const im=getImg(url),t0=Date.now();(function w(){if(im.failed||im.complete&&im.naturalWidth||Date.now()-t0>20000)return res(im);setTimeout(w,120)})()})}
+async function renderRecPage(pg,mine,dl,W){const TW=twOf(pg),m=mOf(pg),k=W/TW,H=Math.max(1,Math.round(pg.h*k));
+ if(pg.bg&&!isDoc(pg))await imgReady(pg.bg);for(const s of mine)if(s.t==='img')await imgReady(s.src);
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,H);c.setTransform(k,0,0,k,m*k,0);
+ if(isDoc(pg)){if(m){c.fillStyle=MARG_C;c.fillRect(-m,0,TW,pg.h)}c.fillStyle='#fff';c.fillRect(0,0,1000,pg.h);const url=dl[pg.d];
+  if(url&&!/^blob:/.test(url)){try{const doc=await getDoc(url);const pp=await doc.getPage(pg.n);const v=pp.getViewport({scale:1});const pw=Math.max(50,Math.round(1000*k));const vp=pp.getViewport({scale:pw/v.width});
+    const t=document.createElement('canvas');t.width=pw;t.height=Math.max(1,Math.round(vp.height));await pp.render({canvasContext:t.getContext('2d'),viewport:vp}).promise;c.drawImage(t,0,0,1000,pg.h);t.width=t.height=0}catch(e){}}
+  else{c.fillStyle='#8a857d';c.font='22px sans-serif';c.fillText('이 PDF는 저장되지 않았어요',40,64)}
+  if(m){c.save();c.strokeStyle='rgba(60,50,40,.18)';c.lineWidth=1.2/k;c.strokeRect(0,0,1000,pg.h);c.restore()}}
+ else paintFull(c,pg,true,W);
+ for(const t of TYPES)for(const s of mine)if(s.t===t)drawStroke(c,s);return cv}
+const toJpeg=(cv,q)=>new Promise(r=>cv.toBlob(r,'image/jpeg',q));
+let RV=null;
+function viewerEl(){let o=$('#rv');if(o)return o;o=document.createElement('div');o.id='rv';o.className='rv';o.hidden=true;
+ o.innerHTML='<div class="rvbar"><b class="rvt">지난 수업 보기</b><div class="rvtabs"></div><div class="rvbtns"><button type="button" class="btn pri" id="rvPdf">PDF로 저장</button><button type="button" class="btn" id="rvX">닫기</button></div></div><div class="rvinfo"></div><div class="rvpages"></div>';
+ document.body.append(o);o.querySelector('#rvX').onclick=closeViewer;o.querySelector('#rvPdf').onclick=rvPdf;
+ o.querySelector('.rvtabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.id)showRec(b.dataset.id)});return o}
+function closeViewer(){const o=$('#rv');if(!o)return;o.hidden=true;if(RV){RV.tok++;if(RV.io)RV.io.disconnect();for(const u of RV.urls)URL.revokeObjectURL(u);if(RV.pdfUrl)URL.revokeObjectURL(RV.pdfUrl)}RV=null;o.querySelector('.rvpages').textContent=''}
+function openViewer(id){if(!db)return;const o=viewerEl();o.hidden=false;RV={tok:0,urls:[],id:null,data:null,io:null,pdfUrl:null,pdfBusy:false};
+ const tabs=o.querySelector('.rvtabs');tabs.textContent='';for(const r of [...recList].sort((a,b)=>(+a.startedAt||0)-(+b.startedAt||0))){const b=document.createElement('button');b.type='button';b.dataset.id=r.id;b.textContent=(recNo.get(r.id)||'?')+'회차';tabs.append(b)}
+ showRec(id)}
+async function showRec(id){if(!RV)return;const o=$('#rv'),tok=++RV.tok;RV.id=id;RV.data=null;if(RV.io)RV.io.disconnect();for(const u of RV.urls)URL.revokeObjectURL(u);RV.urls=[];if(RV.pdfUrl){URL.revokeObjectURL(RV.pdfUrl);RV.pdfUrl=null}
+ const pb=o.querySelector('#rvPdf');pb.textContent='PDF로 저장';pb.disabled=false;
+ o.querySelectorAll('.rvtabs button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));const on=o.querySelector('.rvtabs button.on');if(on)on.scrollIntoView({block:'nearest',inline:'center'});
+ const r=recList.find(x=>x.id===id)||{};const info=o.querySelector('.rvinfo');info.textContent=(recNo.get(id)||'?')+'회차 · '+(typeof r.title==='string'?r.title.slice(0,40):'')+' · 불러오는 중…';
+ const box=o.querySelector('.rvpages');box.textContent='';box.scrollTop=0;
+ let d;try{d=await loadRecData(id)}catch(e){if(RV&&RV.tok===tok)info.textContent='이 기록을 불러오지 못했어요';return}if(!RV||RV.tok!==tok)return;RV.data=d;
+ info.textContent=(recNo.get(id)||'?')+'회차 · '+(typeof r.title==='string'?r.title.slice(0,40):'')+' · '+durTxt(+d.m.durMs)+' · '+d.pages.length+'쪽';
+ const Wcss=Math.min(900,box.clientWidth-32),dp=Math.min(2,window.devicePixelRatio||1);
+ RV.io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){RV.io.unobserve(e.target);const i=+e.target.dataset.i;(async()=>{const pg=d.pages[i];const cv=await renderRecPage(pg,d.per.get(pg.id)||[],d.docs,Math.round(Wcss*dp));const b=await toJpeg(cv,.88);cv.width=cv.height=0;
+   if(!RV||RV.tok!==tok||!b)return;const u=URL.createObjectURL(b);RV.urls.push(u);const im=document.createElement('img');im.src=u;im.alt=(i+1)+'쪽';e.target.textContent='';e.target.append(im)})()}},{root:box,rootMargin:'600px 0px'});
+ d.pages.forEach((pg,i)=>{const w=document.createElement('div');w.className='rvp';w.dataset.i=i;w.style.width=Wcss+'px';w.style.aspectRatio=twOf(pg)+'/'+pg.h;const n=document.createElement('span');n.textContent=(i+1)+'쪽 불러오는 중…';w.append(n);box.append(w);RV.io.observe(w)})}
+async function rvPdf(){if(!RV||!RV.data)return;const b=$('#rvPdf'),n=recNo.get(RV.id)||'',fname=`수업기록_${n}회차.pdf`;
+ if(RV.pdfUrl){/* second tap: hand the finished file over */const file=new File([RV.pdfBlob],fname,{type:'application/pdf'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:fname});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=RV.pdfUrl;a.download=fname;document.body.append(a);a.click();a.remove();return}
+ if(RV.pdfBusy)return;RV.pdfBusy=true;b.disabled=true;const tok=RV.tok,d=RV.data,pp=[];
+ try{for(let i=0;i<d.pages.length;i++){b.textContent='만드는 중… '+Math.round(100*i/d.pages.length)+'%';const pg=d.pages[i];const cv=await renderRecPage(pg,d.per.get(pg.id)||[],d.docs,1600);const w=cv.width,h=cv.height;const bl=await toJpeg(cv,.85);cv.width=cv.height=0;
+   if(!RV||RV.tok!==tok)return;pp.push({jpg:new Uint8Array(await bl.arrayBuffer()),w,h,pw:twOf(pg)*.6,ph:pg.h*.6})}
+  const buf=makeJpegPdf(pp);RV.pdfBlob=new Blob([buf],{type:'application/pdf'});RV.pdfUrl=URL.createObjectURL(RV.pdfBlob);
+  b.textContent='PDF 받기 ('+(buf.byteLength/1048576).toFixed(1)+'MB)';toast('다 만들었어요. "PDF 받기"를 누르고 "파일에 저장"을 고르세요',5000)}
+ catch(e){b.textContent='PDF로 저장';toast('PDF를 만들지 못했어요',3500)}
+ finally{if(RV){RV.pdfBusy=false}b.disabled=false}}
 $('#recSave').onclick=()=>saveRecord(true);
 let endArm=0;
 $('#recEnd').onclick=async()=>{const b=$('#recEnd');if(!hasContent()){toast('기록할 필기가 아직 없어요');return}
