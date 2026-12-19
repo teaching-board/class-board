@@ -307,7 +307,7 @@ const $=s=>document.querySelector(s);
 const LS='tb.'+(window.CLASS_KEY||'solo');
 const PEN_C=['#1b1b1f','#e5483b','#f97316','#eab308','#0fa958','#1e6bff','#7c3aed','#ffffff'];
 const HL_C=['#f472b6','#facc15','#4ade80','#60a5fa','#a78bfa'];
-const PEN_W=[2,3.5,6],HL_W=[14,24,36];
+const PEN_W=[2,3.5,6],HL_W=[18,28,40];
 const ZOOMS=[1,1.25,1.5,2,2.5,3,4],ZMAX=4;
 const MAXP=100,CHUNK=150;
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -432,15 +432,22 @@ function pdfRender(pg,px){const url=docs[pg.d];if(!url)return null;const base=ur
  return best}
 function drawImgObj(c,s){const p=s.pts,x=Math.min(p[0],p[3]),y=Math.min(p[1],p[4]),w=Math.abs(p[3]-p[0]),h=Math.abs(p[4]-p[1]);const im=getImg(s.src);
  if(im.complete&&im.naturalWidth){c.save();c.imageSmoothingQuality='high';c.drawImage(im,x,y,w,h);c.restore()}else{c.save();c.fillStyle='rgba(120,130,150,.12)';c.fillRect(x,y,w,h);c.fillStyle='#8a857d';c.font='18px "IBM Plex Sans KR",sans-serif';c.fillText(im.failed?'사진을 불러오지 못했어요':'사진 불러오는 중…',x+12,y+28);c.restore()}}
-function drawStroke(c,s){if(s.t==='img'){drawImgObj(c,s);return}const n=s.pts.length/3;if(!n)return;const p=s.t==='hl'?smoothPts(s.pts,2):s.pts;c.strokeStyle=s.c;c.fillStyle=s.c;c.lineCap='round';c.lineJoin='round';
+function hlBand(c,col,w,pts){const n=pts.length/3;if(!n)return;const p=n>2?smoothPts(pts,3):pts;c.save();c.globalAlpha=.5;c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(p[0],p[1]);if(n===1)c.lineTo(p[0]+.01,p[1]);
+ for(let i=1;i<n;i++){const x=p[i*3],y=p[i*3+1];if(i<n-1)c.quadraticCurveTo(x,y,(x+p[i*3+3])/2,(y+p[i*3+4])/2);else c.lineTo(x,y)}c.stroke();c.restore()}
+/* draw a page's strokes: pictures, then highlighter (chunks of one stroke joined), then pen */
+function drawSet(c,list){const hl=new Map();for(const s of list){if(s.t==='img')drawStroke(c,s);else if(s.t==='hl'){const k=s.g||s.id;let a=hl.get(k);if(!a)hl.set(k,a=[]);a.push(s)}}
+ for(const a of hl.values()){if(a.length===1){hlBand(c,a[0].c,a[0].w,a[0].pts);continue}a.sort((x,y)=>{const i=+(String(x.id).split('.')[1]||-1),j=+(String(y.id).split('.')[1]||-1);return i-j});
+  const pts=[];for(const s of a){const q=s.pts;pts.push(...(pts.length?q.slice(3):q))}hlBand(c,a[0].c,a[0].w,pts)}
+ for(const s of list)if(s.t==='pen')drawStroke(c,s)}
+function drawStroke(c,s){if(s.t==='img'){drawImgObj(c,s);return}const n=s.pts.length/3;if(!n)return;if(s.t==='hl'){hlBand(c,s.c,s.w,s.pts);return}const p=s.pts;c.strokeStyle=s.c;c.fillStyle=s.c;c.lineCap='round';c.lineJoin='round';
  if(s.t==='hl'){c.save();c.globalAlpha=.35;c.lineWidth=s.w;c.beginPath();c.moveTo(p[0],p[1]);if(n===1)c.lineTo(p[0]+.01,p[1]);
   for(let i=1;i<n;i++){const x=p[i*3],y=p[i*3+1];if(i<n-1)c.quadraticCurveTo(x,y,(x+p[i*3+3])/2,(y+p[i*3+4])/2);else c.lineTo(x,y)}c.stroke();c.restore();return}
  penOutline(c,s,p)}
 /* smooth pen: averaged points + eased pressure, drawn as one filled outline */
 function smoothPts(p,passes){let a=p;for(let k=0;k<passes;k++){const n=a.length/3;if(n<3)return a;const o=a.slice();
  for(let i=1;i<n-1;i++){const x=(i-1)*3,b=i*3,y=(i+1)*3;o[b]=(a[x]+2*a[b]+a[y])/4;o[b+1]=(a[x+1]+2*a[b+1]+a[y+1])/4}a=o}return a}
-function penOutline(c,s,raw){const p=smoothPts(raw,2),n=p.length/3,R=new Float32Array(n);let e=p[2];
- for(let i=0;i<n;i++){e=e*.7+p[i*3+2]*.3;R[i]=Math.max(.35,s.w*(.4+.012*e)/2)}
+function penOutline(c,s,raw){const p=smoothPts(raw,3),n=p.length/3,R=new Float32Array(n);let e=p[2];
+ for(let i=0;i<n;i++){e=e*.85+p[i*3+2]*.15;R[i]=Math.max(.35,s.w*(.82+.0036*e)/2)}
  let len=0;for(let i=1;i<n;i++)len+=Math.hypot(p[i*3]-p[i*3-3],p[i*3+1]-p[i*3-2]);
  if(n<3||len<1){let m=0;for(const r of R)m=Math.max(m,r);c.beginPath();c.arc(p[0],p[1],m,0,7);c.fill();return}
  const L=[],Q=[],A=[];
@@ -456,18 +463,18 @@ function penOutline(c,s,raw){const p=smoothPts(raw,2),n=p.length/3,R=new Float32
  c.closePath();c.fill()}
 function drawInk(){const c=ink.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,ink.width,ink.height);setT(c);const pid=pages[cur].id;
  const hide=moving&&sel?sel.ids:null;
- for(const t of TYPES)for(const s of strokes.values())if(s.p===pid&&s.t===t&&!(hide&&hide.has(s.id)))drawStroke(c,s)}
+ const list=[];for(const s of strokes.values())if(s.p===pid&&!(hide&&hide.has(s.id)))list.push(s);drawSet(c,list)}
 let inkQ=false;function inkSoon(){if(!inkQ){inkQ=true;requestAnimationFrame(()=>{inkQ=false;drawInk()})}}
 let rafOn=false;function kick(){if(!rafOn){rafOn=true;requestAnimationFrame(()=>{rafOn=false;if(drawOv())kick()})}}
 function drawOv(){const c=ov.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,ov.width,ov.height);setT(c);
  const pid=pages[cur].id,now=performance.now();let busy=!!drawing;
  for(const[id,l]of live){if(now-l.at>6000){live.delete(id);continue}busy=true;if(l.s.p===pid)drawStroke(c,l.s)}
- if(drawing)drawStroke(c,drawing.pred&&drawing.pred.length?{...drawing,pts:drawing.pts.concat(drawing.pred)}:drawing);
+ if(drawing){const dp=drawing.pred&&drawing.pred.length?drawing.pts.concat(drawing.pred):drawing.pts;const st=drawing.t==='hl'?hlStraight(dp):null;drawStroke(c,{...drawing,pts:st||dp})}
  const k1=twOf(pages[cur])/cssW;
  if(lasso&&lasso.length>3){busy=true;c.save();c.lineWidth=1.5*k1;c.setLineDash([6*k1,5*k1]);c.strokeStyle='#2563eb';c.fillStyle='rgba(37,99,235,.06)';c.beginPath();c.moveTo(lasso[0],lasso[1]);for(let i=2;i<lasso.length;i+=2)c.lineTo(lasso[i],lasso[i+1]);c.closePath();c.fill();c.stroke();c.restore()}
  if(sel&&sel.p===pid){const dx=moving?moving.dx:0,dy=moving?moving.dy:0;
   const sc=moving&&moving.mode==='scale'?moving:null;
-  if(moving){busy=true;c.save();if(sc){c.translate(sc.ax,sc.ay);c.scale(sc.f,sc.f);c.translate(-sc.ax,-sc.ay)}else c.translate(dx,dy);for(const t of TYPES)for(const id of sel.ids){const s=strokes.get(id);if(s&&s.t===t)drawStroke(c,s)}c.restore()}
+  if(moving){busy=true;c.save();if(sc){c.translate(sc.ax,sc.ay);c.scale(sc.f,sc.f);c.translate(-sc.ax,-sc.ay)}else c.translate(dx,dy);drawSet(c,[...sel.ids].map(id=>strokes.get(id)).filter(Boolean));c.restore()}
   const b=sel.box;c.save();c.lineWidth=1.5*k1;c.setLineDash([6*k1,4*k1]);c.strokeStyle='#2563eb';c.fillStyle='rgba(37,99,235,.05)';c.beginPath();const bw=(b[2]-b[0])*(sc?sc.f:1),bh=(b[3]-b[1])*(sc?sc.f:1);c.rect(b[0]+dx,b[1]+dy,bw,bh);c.fill();c.stroke();c.setLineDash([]);
   c.fillStyle='#fff';c.lineWidth=2*k1;c.beginPath();c.arc(b[0]+dx+bw,b[1]+dy+bh,8*k1,0,7);c.fill();c.stroke();c.restore()}
  for(const[k,L]of lasers){let a=1;if(!L.on&&L.up!=null){const t=now-L.up-LZ_HOLD;if(t>0)a=1-t/LZ_FADE;if(a<=0||!L.strokes.length){lasers.delete(k);continue}}busy=true;
@@ -519,7 +526,7 @@ const pinEl=$('#pin'),pinc=$('#pinc');let pinW=0,pinT=0;
 function pinPage(){if(!pinId)return null;const p=pages.find(x=>x.id===pinId);return p&&p.id!==pages[cur].id?p:null}
 function drawPin(){const pp=pinPage();if(!pp||!pinW){pinEl.hidden=true;return}pinEl.hidden=false;const TWp=twOf(pp),mp=mOf(pp),H=Math.round(pinW*thOf(pp)/TWp),dp=Math.min(window.devicePixelRatio||1,3,Math.sqrt(6e6/(pinW*H)));
  pinc.style.width=pinW+'px';pinc.style.height=H+'px';pinc.width=Math.round(pinW*dp);pinc.height=Math.round(H*dp);const c=pinc.getContext('2d'),k=pinc.width/TWp;c.setTransform(k,0,0,k,mp*k,vOf(pp)*k);paintFull(c,pp,true,pinc.width);
- for(const t of TYPES)for(const s of strokes.values())if(s.p===pp.id&&s.t===t)drawStroke(c,s);
+ drawSet(c,[...strokes.values()].filter(s=>s.p===pp.id));
  $('#pinLbl').textContent=(pages.indexOf(pp)+1)+'쪽'+(isMat(pp)?'':' · 연습장')}
 function pinSoon(){clearTimeout(pinT);pinT=setTimeout(drawPin,150)}
 function setPin(id,quiet){if(!quiet&&me.role==='student'&&isLocked()){toast('선생님이 화면을 고정했어요');return}pinId=id&&pages.some(p=>p.id===id)?id:null;layout();renderThumbs();if(!quiet&&me.role==='teacher')setPres({pin:pinId});if(!quiet&&pinId&&matchMedia('(max-width:700px)').matches)thumbsEl.classList.add('hide')}
@@ -548,7 +555,7 @@ function renderThumbs(){const sig=pages.map(p=>p.id+(isMat(p)?'m':'')).join(',')
  drawThumbs();const c=thumbsEl.querySelector('.th.cur');if(c)c.scrollIntoView({block:'nearest'})}
 function drawThumb(cv){const pg=pages.find(p=>p.id===cv.dataset.pid);if(!pg)return;const W=114,dp=Math.min(2,window.devicePixelRatio||1);
  const TWt=twOf(pg),mt=mOf(pg),H=Math.round(W*thOf(pg)/TWt);cv.style.height=H+'px';cv.width=Math.round(W*dp);cv.height=Math.round(H*dp);const c=cv.getContext('2d');const k=W/TWt*dp;c.setTransform(k,0,0,k,mt*k,vOf(pg)*k);paintFull(c,pg,false,cv.width);
- for(const t of TYPES)for(const s of strokes.values())if(s.p===pg.id&&s.t===t)drawStroke(c,s)}
+ drawSet(c,[...strokes.values()].filter(s=>s.p===pg.id))}
 function drawThumbs(){if(thumbsEl.classList.contains('hide'))return;const list=thumbIO?[...thumbVis]:[...thumbsEl.querySelectorAll('canvas')];for(const cv of list)drawThumb(cv)}
 function thumbsSoon(){clearTimeout(thumbT);thumbT=setTimeout(drawThumbs,500)}
 function parseRange(t,n){const set=new Set();for(const part of String(t).replace(/[~～–—]/g,'-').split(/[,\s]+/)){if(!part)continue;const m=part.match(/^(\d+)(?:-(\d+))?$/);if(!m)return null;let a=+m[1],b=m[2]?+m[2]:a;if(a>b)[a,b]=[b,a];if(a<1||b>n)return null;for(let i=a;i<=b;i++)set.add(i-1)}return set.size?[...set].sort((x,y)=>x-y):null}
@@ -641,9 +648,14 @@ ov.addEventListener('pointermove',e=>{if(e.pointerId!==activeP)return;
   else if(lasso){for(const ev of list){const[a,b]=toPage(ev);const l=lasso.length;if(Math.hypot(a-lasso[l-2],b-lasso[l-1])>2)lasso.push(r1(a),r1(b))}kick()}}
  else if(tool==='eraser'){for(const ev of list){const[x,y]=toPage(ev);eraseAt(x,y)}}
  else if(tool==='laser'){for(const ev of list){const[x,y]=toPage(ev);laserPt('me',pages[cur].id,x,y)}const[x,y]=toPage(e);setPres({lz:[pages[cur].id,r1(x),r1(y)]})}});
+/* GoodNotes-style highlighter: a quick, roughly straight swipe becomes a perfectly straight band (level if nearly horizontal) */
+function hlStraight(p){const n=p.length/3;if(n<2)return null;const x0=p[0],y0=p[1],x1=p[n*3-3],y1=p[n*3-2],L=Math.hypot(x1-x0,y1-y0);if(L<25)return null;
+ let dev=0;for(let i=0;i<n;i++){const d=Math.abs((x1-x0)*(y0-p[i*3+1])-(x0-p[i*3])*(y1-y0))/L;if(d>dev)dev=d}if(dev>Math.max(10,L*.09))return null;
+ const pr=p[2];let ey=y1;const a=Math.abs(Math.atan2(y1-y0,x1-x0)*180/Math.PI);let sy=y0;if(a<8||a>172){const m=(y0+y1)/2;sy=m;ey=m}return[x0,r1(sy),pr,x1,r1(ey),pr]}
 function endPointer(e){if(e.pointerId!==activeP)return;activeP=null;
  if(drawing){const d=drawing;drawing=null;const p=d.pts;
   if(d.raw){const l=p.length;if(Math.hypot(d.raw[0]-p[l-3],d.raw[1]-p[l-2])>.5)p.push(r1(d.raw[0]),r1(d.raw[1]),d.raw[2])}
+  if(d.t==='hl'){const st=hlStraight(p);if(st){p.length=0;p.push(...st)}}
   const base={id:d.id,g:d.g,p:d.p,c:d.c,w:d.w,t:d.t},chunks=[],n=p.length/3;
   if(n<=CHUNK)chunks.push({...base,pts:p});else for(let i=0,k=0;i<n-1;i+=CHUNK-1,k++){chunks.push({...base,id:d.id+'.'+k,pts:p.slice(i*3,Math.min(n,i+CHUNK)*3)})}
   commit(chunks);pushUndo({type:'add',strokes:chunks});sendStrokes(chunks);drawInk();kick()}
@@ -1008,7 +1020,7 @@ async function renderRecPage(pg,mine,dl,W){const TW=twOf(pg),m=mOf(pg),k=W/TW,H=
   else{c.fillStyle='#8a857d';c.font='22px sans-serif';c.fillText('이 PDF는 저장되지 않았어요',40,64)}
   if(m||vOf(pg)){c.save();c.strokeStyle='rgba(20,30,50,.10)';c.lineWidth=1.2/k;c.strokeRect(0,0,1000,pg.h);c.restore()}}
  else paintFull(c,pg,true,W);
- for(const t of TYPES)for(const s of mine)if(s.t===t)drawStroke(c,s);return cv}
+ drawSet(c,mine);return cv}
 const toJpeg=(cv,q)=>new Promise(r=>cv.toBlob(r,'image/jpeg',q));
 let RV=null;
 function viewerEl(){let o=$('#rv');if(o)return o;o=document.createElement('div');o.id='rv';o.className='rv';o.hidden=true;
