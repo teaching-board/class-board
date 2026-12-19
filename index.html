@@ -67,7 +67,7 @@ main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;min-height:
 .lockb{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;background:#e8f0ff;color:#1d4ed8;font-size:13px;font-weight:600;white-space:nowrap}
 @keyframes flash{0%{box-shadow:0 0 0 0 rgba(59,130,246,.7)}100%{box-shadow:0 0 0 18px rgba(59,130,246,0)}}
 .paper.called{animation:flash .9s ease-out 2}
-.desk{display:flex;gap:18px;align-items:flex-start;justify-content:center}
+.desk{display:flex;gap:18px;align-items:flex-start;justify-content:center;margin:auto}
 .pin{position:relative;flex:none}
 .pin[hidden]{display:none}
 .pin canvas{display:block;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.18),0 10px 34px rgba(40,30,20,.22);cursor:pointer;background:#fff}
@@ -372,7 +372,7 @@ function layout(){const pg=pages[cur];const aw=Math.max(240,stage.clientWidth-32
  for(const c of[bgc,ink,ov]){c.width=Math.round(cssW*dpr);c.height=Math.round(cssH*dpr)}
  paper.style.width=(bgc.width/dpr)+'px';paper.style.height=(bgc.height/dpr)+'px';
  paper.style.transform='';{const r=paper.getBoundingClientRect(),d=window.devicePixelRatio||1,fx=((r.left*d)%1+1)%1/d,fy=((r.top*d)%1+1)%1/d;if(fx||fy)paper.style.transform=`translate(${-fx}px,${-fy}px)`}
- stage.style.placeItems=Z>1||(pp&&narrow)?'start center':'center';
+ stage.style.placeItems='start start';/* desk is centred with margin:auto, so a zoomed page can scroll all the way to its left edge */
  drawBg();drawInk();drawOv();drawPin();if(sel&&!moving)showBar();$('#znum').textContent=Math.round(Z*100)+'%';hq.style.display='none';hqKey='';hqSoon()}
 /* sharp PDF at any zoom: the part of the page that is on screen is re-drawn from the PDF at the screen's full resolution */
 const hq=document.createElement('canvas');hq.id='hq';hq.style.cssText='position:absolute;display:none;pointer-events:none;right:auto;bottom:auto;inset:auto';paper.insertBefore(hq,$('#ink'));
@@ -687,7 +687,10 @@ $('#rail').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 $('#selDel').onclick=deleteSel;$('#selOff').onclick=()=>clearSel();$('#undo').onclick=undo;$('#redo').onclick=redo;$('#clear').onclick=clearPage;$('#penonly').onclick=()=>{setPenOnly(!penOnly);toast(penOnly?'손가락 필기를 껐어요. 펜·마우스로만 써져요':'손가락으로도 필기할 수 있어요')};
 $('#prev').onclick=()=>go(cur-1);$('#next').onclick=()=>go(cur+1);$('#addp').onclick=addPage;
 function setZoom(z){const n=Math.max(1,Math.min(ZMAX,Math.round(z*100)/100));if(n===Z)return false;Z=n;zi=ZOOMS.reduce((b,v,i)=>Math.abs(v-Z)<Math.abs(ZOOMS[b]-Z)?i:b,0);return true}
-$('#zin').onclick=()=>{const nx=ZOOMS.find(v=>v>Z+.01)||ZMAX;if(setZoom(nx))layout()};$('#zout').onclick=()=>{const nx=[...ZOOMS].reverse().find(v=>v<Z-.01)||1;if(setZoom(nx))layout()};
+function zoomAt(z,cx,cy){const r0=paper.getBoundingClientRect();const fx=(cx-r0.left)/r0.width,fy=(cy-r0.top)/r0.height;if(!setZoom(z))return false;layout();
+ const r=paper.getBoundingClientRect();stage.scrollLeft+=r.left+fx*r.width-cx;stage.scrollTop+=r.top+fy*r.height-cy;hqKey='';hqSoon();return true}
+const stageMid=()=>{const r=stage.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]};
+$('#zin').onclick=()=>{const nx=ZOOMS.find(v=>v>Z+.01)||ZMAX;zoomAt(nx,...stageMid())};$('#zout').onclick=()=>{const nx=[...ZOOMS].reverse().find(v=>v<Z-.01)||1;zoomAt(nx,...stageMid())};
 /* pinch with two fingers = zoom the board (sharp re-render), not Safari's blurry page zoom */
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 {let P=null;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
@@ -698,7 +701,7 @@ $('#zin').onclick=()=>{const nx=ZOOMS.find(v=>v>Z+.01)||ZMAX;if(setZoom(nx))layo
    const z=Math.max(1,Math.min(ZMAX,P.Z0*dist(f)/P.d0));P.s=z/P.Z0;P.m=m;hq.style.display='none';
    paper.style.transformOrigin=P.ox+'px '+P.oy+'px';paper.style.transform=`translate(${m[0]-P.m0[0]}px,${m[1]-P.m0[1]}px) scale(${P.s})`},{passive:false});
  const end=e=>{if(!P||e.touches.length>=2)return;const p=P;P=null;paper.style.transformOrigin='';paper.style.transform='';
-   if(setZoom(p.Z0*p.s))layout();else hqSoon();
+   if(setZoom(p.Z0*p.s))layout();
    const r=paper.getBoundingClientRect();stage.scrollLeft+=r.left+p.fx*r.width-p.m[0];stage.scrollTop+=r.top+p.fy*r.height-p.m[1];hqKey='';hqSoon()};
  stage.addEventListener('touchend',end);stage.addEventListener('touchcancel',end)}
 $('#paperSel').onchange=e=>{if(ST.includes(e.target.value))setPageBg({st:e.target.value})};$('#addPad').onclick=addPage;
