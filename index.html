@@ -373,7 +373,7 @@ function layout(){const pg=pages[cur];const aw=Math.max(240,stage.clientWidth-32
  paper.style.width=(bgc.width/dpr)+'px';paper.style.height=(bgc.height/dpr)+'px';
  paper.style.transform='';{const r=paper.getBoundingClientRect(),d=window.devicePixelRatio||1,fx=((r.left*d)%1+1)%1/d,fy=((r.top*d)%1+1)%1/d;if(fx||fy)paper.style.transform=`translate(${-fx}px,${-fy}px)`}
  stage.style.placeItems='start start';/* desk is centred with margin:auto, so a zoomed page can scroll all the way to its left edge */
- drawBg();drawInk();drawOv();drawPin();if(sel&&!moving)showBar();$('#znum').textContent=Math.round(Z*100)+'%';hq.style.display='none';hqKey='';hqSoon()}
+ drawBg();drawInk();drawOv();drawPin();if(sel&&!moving)showBar();$('#znum').textContent=Math.round(Z*100)+'%';hq.style.display='none';hqKey='';hqSoon();pushView()}
 /* sharp PDF at any zoom: the part of the page that is on screen is re-drawn from the PDF at the screen's full resolution */
 const hq=document.createElement('canvas');hq.id='hq';hq.style.cssText='position:absolute;display:none;pointer-events:none;right:auto;bottom:auto;inset:auto';paper.insertBefore(hq,$('#ink'));
 let hqT=0,hqTask=null,hqKey='',hqGen=0;
@@ -689,13 +689,20 @@ $('#prev').onclick=()=>go(cur-1);$('#next').onclick=()=>go(cur+1);$('#addp').onc
 function setZoom(z){const n=Math.max(1,Math.min(ZMAX,Math.round(z*100)/100));if(n===Z)return false;Z=n;zi=ZOOMS.reduce((b,v,i)=>Math.abs(v-Z)<Math.abs(ZOOMS[b]-Z)?i:b,0);return true}
 function zoomAt(z,cx,cy){const r0=paper.getBoundingClientRect();const fx=(cx-r0.left)/r0.width,fy=(cy-r0.top)/r0.height;if(!setZoom(z))return false;layout();
  const r=paper.getBoundingClientRect();stage.scrollLeft+=r.left+fx*r.width-cx;stage.scrollTop+=r.top+fy*r.height-cy;hqKey='';hqSoon();return true}
-const stageMid=()=>{const r=stage.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]};
-$('#zin').onclick=()=>{const nx=ZOOMS.find(v=>v>Z+.01)||ZMAX;zoomAt(nx,...stageMid())};$('#zout').onclick=()=>{const nx=[...ZOOMS].reverse().find(v=>v<Z-.01)||1;zoomAt(nx,...stageMid())};
+function stageMid(){const r=stage.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]}
+/* 고정 중: the teacher's zoom and visible spot are mirrored on the student's screen */
+let pvT=0,pvTimer=0;
+function pushView(){try{if(me.role!=='teacher'||!lockOn||!room)return}catch(e){return}clearTimeout(pvTimer);const run=()=>{pvT=Date.now();const r=paper.getBoundingClientRect(),[mx,my]=stageMid();if(!r.width)return;
+ setPres({vw:[Math.round(Z*100)/100,+((mx-r.left)/r.width).toFixed(4),+((my-r.top)/r.height).toFixed(4),pages[cur].id]})};if(Date.now()-pvT>150)run();else pvTimer=setTimeout(run,150)}
+function applyView(v){if(!Array.isArray(v)||v[3]!==pages[cur].id)return;const z=+v[0],cx=+v[1],cy=+v[2];if(!(z>=1&&z<=ZMAX)||!isFinite(cx)||!isFinite(cy))return;
+ if(Math.abs(z-Z)>.004){setZoom(z);layout()}const r=paper.getBoundingClientRect(),[mx,my]=stageMid();stage.scrollLeft+=r.left+cx*r.width-mx;stage.scrollTop+=r.top+cy*r.height-my;hqSoon()}
+const lockedStudent=()=>{if(me.role==='student'&&isLocked()){toast('선생님이 화면을 고정했어요');return true}return false};
+$('#zin').onclick=()=>{if(lockedStudent())return;const nx=ZOOMS.find(v=>v>Z+.01)||ZMAX;zoomAt(nx,...stageMid())};$('#zout').onclick=()=>{if(lockedStudent())return;const nx=[...ZOOMS].reverse().find(v=>v<Z-.01)||1;zoomAt(nx,...stageMid())};
 /* pinch with two fingers = zoom the board (sharp re-render), not Safari's blurry page zoom */
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 {let P=null;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
  const fingers=e=>[...e.touches].filter(t=>t.touchType!=='stylus');
- stage.addEventListener('touchstart',e=>{const f=fingers(e);if(f.length===2&&e.touches.length===2){const r=paper.getBoundingClientRect(),m=mid(f);
+ stage.addEventListener('touchstart',e=>{const f=fingers(e);if(f.length===2&&e.touches.length===2){if(me.role==='student'&&isLocked()){e.preventDefault();lockedStudent();return}const r=paper.getBoundingClientRect(),m=mid(f);
    P={d0:Math.max(20,dist(f)),Z0:Z,m0:m,m,fx:(m[0]-r.left)/r.width,fy:(m[1]-r.top)/r.height,ox:m[0]-r.left,oy:m[1]-r.top,s:1};e.preventDefault()}},{passive:false});
  stage.addEventListener('touchmove',e=>{if(!P)return;const f=fingers(e);if(f.length<2)return;e.preventDefault();const m=mid(f);
    const z=Math.max(1,Math.min(ZMAX,P.Z0*dist(f)/P.d0));P.s=z/P.Z0;P.m=m;hq.style.display='none';
@@ -850,7 +857,8 @@ function onPeerPresence(p){if(p.sameTab||p.kind!=='viewer')return;const pr=p.pre
  else{const L=lasers.get(p.peer);if(L&&L.on)laserUp(p.peer)}
  if(me.role==='student'&&pr.role==='teacher'&&ready&&typeof pr.call==='number'&&pr.call!==lastCall){const fresh=lastCall!==0||Date.now()-pr.call<15000;lastCall=pr.call;if(fresh)answerCall(pr)}
  if(me.role==='student'&&pr.role==='teacher'&&okId(pr.pg)&&ready){const i=pages.findIndex(x=>x.id===pr.pg);if(i>=0&&i!==cur)go(i,false,true)}
- if(me.role==='student'&&pr.role==='teacher'&&ready&&'pin' in pr){const v=okId(pr.pin)&&pages.some(x=>x.id===pr.pin)?pr.pin:null;if(v!==pinId)setPin(v,true)}}
+ if(me.role==='student'&&pr.role==='teacher'&&ready&&'pin' in pr){const v=okId(pr.pin)&&pages.some(x=>x.id===pr.pin)?pr.pin:null;if(v!==pinId)setPin(v,true)}
+ if(me.role==='student'&&pr.role==='teacher'&&ready&&pr.lock===true&&pr.vw)applyView(pr.vw)}
 /* class timer: runs only while a teacher and a student are both here; the teacher's page keeps the count */
 let tmAcc=0,tmRun=null;
 try{const t=JSON.parse(localStorage.getItem(LS+'.tm')||'null');if(t&&typeof t.acc==='number'&&t.acc>=0)tmAcc=t.acc}catch(e){}
@@ -888,7 +896,7 @@ function sendCall(){const fx=stage.scrollWidth>stage.clientWidth?stage.scrollLef
  setPres({call:Date.now(),pg:pages[cur].id,pin:pinId,z:zi,zf:Z,sx:Math.round(fx*1000)/1000,sy:Math.round(fy*1000)/1000})}
 $('#callBtn').onclick=()=>{if(!room||!connected){toast('실시간 연결이 되어 있을 때 쓸 수 있어요');return}sendCall();
  const n=room.peers().filter(p=>!p.sameTab&&p.kind==='viewer'&&(p.presence||{}).role==='student').length;toast(n?'학생을 지금 페이지로 불렀어요':'아직 들어온 학생이 없어요')};
-$('#lockBtn').onclick=()=>{lockOn=!lockOn;$('#lockBtn').setAttribute('aria-pressed',lockOn);setPres({lock:lockOn});if(lockOn&&room&&connected)sendCall();toast(lockOn?'고정했어요. 학생은 선생님 페이지만 볼 수 있어요':'고정을 풀었어요. 학생이 자유롭게 넘길 수 있어요')};
+$('#lockBtn').onclick=()=>{lockOn=!lockOn;$('#lockBtn').setAttribute('aria-pressed',lockOn);setPres({lock:lockOn});if(lockOn&&room&&connected){sendCall();pvT=0;pushView()}toast(lockOn?'고정했어요. 학생은 선생님 페이지만 볼 수 있어요':'고정을 풀었어요. 학생이 자유롭게 넘길 수 있어요')};
 
 /* ---------- join dialog ---------- */
 const joinV=$('#join');let pickRole=me.role;
@@ -1096,7 +1104,7 @@ async function connect(){
  setPres({nm:me.nm,role:me.role,pg:pages[cur].id,pin:pinId,lock:lockOn,ready:false,tma:tmAcc,tmr:null});
 }
 
-stage.addEventListener('scroll',hqSoon,{passive:true});
+stage.addEventListener('scroll',()=>{hqSoon();pushView()},{passive:true});
 /* ---------- start ---------- */
 setPenOnly(penOnly);renderTools();updUndo();applyRole();renderPeers([]);
 new ResizeObserver(()=>layout()).observe(stage);
