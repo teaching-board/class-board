@@ -146,10 +146,38 @@
         total.textContent = ''; total.append(el('div', { class: 'ut' }, el('b', null, '저장 공간'), ' 약 ' + mb(b) + ' / 1GB (' + pc.toFixed(pc < 10 ? 1 : 0) + '%)'),
           el('div', { class: 'ubar' }, el('i', { style: 'width:' + Math.max(1, pc) + '%;background:' + (pc >= 80 ? '#d9534f' : pc >= 60 ? '#e0a030' : '#3a9a5b') })),
           el('small', null, pc >= 80 ? '거의 찼어요! 가득 차면 이번 달 동안 모든 수업이 멈춰요. 학생들이 기록을 PDF로 저장한 뒤 끝난 학생을 삭제해 주세요.' : '대략적인 값이에요. 정확한 값은 Firebase 콘솔 → Realtime Database → Usage에서 볼 수 있어요.'));
-        if (pc >= 80) total.classList.add('warn'); });
+        if (pc >= 80) total.classList.add('warn');
+        const cb = el('button', { class: 'b', type: 'button', style: 'align-self:flex-start;margin-top:4px' }, '안 쓰는 파일 정리');
+        const cm = el('small', null, '수업 기록에서 지웠거나 올리다 실패한 PDF·사진을 지워요. 남아 있는 수업 기록과 지금 칠판에서 쓰는 파일은 지우지 않아요.');
+        cb.onclick = async () => { cb.disabled = true; cb.textContent = '정리하는 중…';
+          try { let n = 0, b = 0; for (const r of rows) { const o = await cleanClass(r.k, t => { cb.textContent = r.name + ' 정리 중… ' + t; }); n += o.n; b += o.b; }
+            cm.textContent = n ? n + '개 파일, 약 ' + mb(b) + '를 정리했어요. Firebase 사용량 화면에는 몇 시간 늦게 반영될 수 있어요.' : '지울 파일이 없어요. 남은 용량은 지금 쓰고 있는 PDF와 수업 기록이에요.';
+          } catch (e) { cm.textContent = '정리하지 못했어요: ' + errKo(e); }
+          cb.disabled = false; cb.textContent = '안 쓰는 파일 정리'; };
+        total.append(cb, cm); });
     }, e => { list.textContent = ''; list.append(el('div', { class: 'err' }, errKo(e))); });
   }
   const mb = b => b >= 1048576 * 100 ? Math.round(b / 1048576) + 'MB' : (b / 1048576).toFixed(1) + 'MB';
+  /* delete files of a class that nothing points to any more (deleted lessons, failed uploads) */
+  async function cleanClass(k, prog) {
+    const user = auth.currentUser; if (!user) throw new Error('login');
+    const tok = await user.getIdToken(), url = String(CFG.databaseURL || '').replace(/\/$/, '');
+    const res = await fetch(url + '/classes/' + k + '/files.json?shallow=true&auth=' + encodeURIComponent(tok));
+    if (!res.ok) throw new Error('list ' + res.status);
+    const keys = Object.keys((await res.json()) || {}); if (!keys.length) return { n: 0, b: 0 };
+    /* everything still referenced: all saved lessons (pages, PDFs, pictures) and this device's copy of the current board */
+    const used = new Set(), scan = t => { const re = /fbfile:([a-z0-9]{8,40})/g; let m; while ((m = re.exec(t))) used.add(m[1]); };
+    const dbs = await rdb.ref('classes/' + k + '/db').once('value');
+    dbs.forEach(c => { if (c.key !== 'zfiles') scan(JSON.stringify(c.val())); });
+    try { scan(localStorage.getItem('tb.' + k) || ''); } catch (e) { }
+    let n = 0, b = 0, i = 0;
+    for (const f of keys) { i++; prog && prog(i + '/' + keys.length); if (used.has(f)) continue;
+      const m = (await rdb.ref('classes/' + k + '/files/' + f + '/m').once('value')).val();
+      if (m && +m.t && Date.now() - m.t < (window.__cleanAge ?? 6 * 3600e3)) continue; /* just uploaded: maybe not saved in a lesson yet */
+      await rdb.ref('classes/' + k + '/files/' + f).remove(); rdb.ref('classes/' + k + '/db/zfiles/' + f).remove().catch(() => { });
+      n++; b += m ? (+m.size || 0) * 1.37 : 0; }
+    return { n, b };
+  }
   async function classUsage(k) {
     const [f, l] = await Promise.all([rdb.ref('classes/' + k + '/db/zfiles').once('value'), rdb.ref('classes/' + k + '/db/lessons').once('value')]);
     let b = 0;
