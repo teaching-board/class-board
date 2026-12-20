@@ -501,7 +501,13 @@
       }
       muted = !muted; for (const t of stream.getAudioTracks()) t.enabled = !muted; room.presence({ muted }); render();
     };
-    hang.onclick = () => { on = false; muted = false; closePc(); if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; room.presence({ voice: null, muted: null }); render(); };
+    const hangUp = () => { on = false; muted = false; closePc(); if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; room.presence({ voice: null, muted: null }); render(); };
+    hang.onclick = hangUp;
+    /* leaving the lesson window (other app, other tab, screen locked, closing, back to the list) turns the mic off */
+    let awayT = 0;
+    document.addEventListener('visibilitychange', () => { clearTimeout(awayT); if (document.visibilityState === 'hidden' && on) awayT = setTimeout(() => { if (document.visibilityState === 'hidden' && on) { hangUp(); window.__micOffAway = true; } }, 1500);
+      else if (document.visibilityState === 'visible' && window.__micOffAway) { window.__micOffAway = false; toasted = false; toastOnce('창을 벗어나서 마이크를 껐어요. 다시 말하려면 마이크를 눌러 주세요.'); } });
+    addEventListener('pagehide', () => { if (on) hangUp(); });
     setInterval(render, 2000);
     render();
   }
