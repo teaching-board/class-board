@@ -16,7 +16,7 @@
 :root{color-scheme:light dark;--desk:light-dark(#e9ebef,#19191b);--bar:light-dark(#fbfaf7,#262628);--ink:light-dark(#1d1c1a,#f1efea);--mute:light-dark(#6d6962,#a29e97);--line:light-dark(#dad5cc,#38383b);--chip:light-dark(#efebe4,#323235);--acc:#e5483b;--sel:light-dark(#1d1c1a,#f1efea);--selink:light-dark(#fbfaf7,#1d1c1a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--desk);color:var(--ink);font:15px/1.45 "IBM Plex Sans KR",system-ui,sans-serif;overflow:hidden}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 /* iPad Safari zooms the whole page when a text box under 16px gets focus — keep them at 16px */
@@ -123,6 +123,7 @@ main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;min-height:
 .gpsl b{font-family:ui-monospace,Menlo,monospace;font-size:16px}.gpsl .gpv{font-family:ui-monospace,Menlo,monospace;font-size:16px}
 .gpsl .gpmin,.gpsl .gpmax{width:52px;height:28px;border:1px solid var(--line);border-radius:7px;font-size:13px;text-align:center;background:transparent;color:var(--ink)}
 .gpsl{grid-template-columns:auto 52px 1fr 52px 34px}.gpsl b{grid-column:1}.gpsl .gpv{grid-column:2/6;grid-row:1}.gpsl .gpmin{grid-column:2;grid-row:2}.gpsl input[type=range]{grid-column:3;grid-row:2;width:100%;accent-color:#2d70b3}.gpsl .gpmax{grid-column:4;grid-row:2}.gpsl .gpplay{grid-column:5;grid-row:2;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:12px}
+.gp.ro .gpl input{opacity:.85}.gp.ro .gpz{display:none}.gp.ro .gpc canvas{cursor:default}
 .gperr{color:#c0392b;font-size:12.5px;min-height:0}.gphint{color:var(--mute);font-size:12px;padding-top:6px}
 .gprs{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,var(--line) 50%,var(--line) 58%,transparent 58%,transparent 70%,var(--line) 70%,var(--line) 78%,transparent 78%)}
 .shotbox{height:auto;max-height:90%;width:min(900px,100%)}.shotimg{padding:14px;overflow:auto;display:grid;place-items:center;background:#f4f5f7}.shotimg img{max-width:100%;max-height:70vh;box-shadow:0 2px 10px rgba(0,0,0,.15)}
@@ -811,7 +812,8 @@ $('#zin').onclick=()=>{if(lockedStudent())return;const nx=ZOOMS.find(v=>v>Z+.01)
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 /* if Safari still zoomed the page (keyboard, double tap), put it back */
 {const vm=document.querySelector('meta[name=viewport]'),base=vm&&vm.content;const fix=()=>{if(!vm||!window.visualViewport||visualViewport.scale<=1.01)return;vm.content=base+', minimum-scale=1';setTimeout(()=>{vm.content=base},300)};
- document.addEventListener('focusout',()=>setTimeout(fix,60));if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))fix()})}
+ const unshift=()=>{if(window.scrollX||window.scrollY)window.scrollTo(0,0);if(document.scrollingElement&&document.scrollingElement.scrollTop)document.scrollingElement.scrollTop=0};
+ document.addEventListener('focusout',()=>setTimeout(()=>{fix();unshift()},60));addEventListener('scroll',()=>{if(!document.activeElement||!/INPUT|TEXTAREA/.test(document.activeElement.tagName))unshift()},{passive:true});if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))fix()})}
 {let P=null;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
  const fingers=e=>[...e.touches].filter(t=>t.touchType!=='stylus');
  stage.addEventListener('touchstart',e=>{const f=fingers(e);if(f.length===2&&e.touches.length===2){if(me.role==='student'&&isLocked()){e.preventDefault();lockedStudent();return}const r=paper.getBoundingClientRect(),m=mid(f);
@@ -1218,7 +1220,7 @@ function gxDraw(cv,items,v,scale){const c=cv.getContext('2d'),W=cv.width,H=cv.he
    if(!pen){c.moveTo(X(x),Y(y));pen=true}else c.lineTo(X(x),Y(y));py=y}c.stroke()})}
 function gxItems(){const err=[],items=GX.e.map((t,i)=>{try{return gxItem(t,GX.p)}catch(e){err.push((i+1)+'번째 식: '+e.message);return null}});
  /* sliders: "a = 3" rows set values; letters used in formulas get a slider automatically */
- const need=new Set();for(const it of items){if(!it)continue;if(it.k==='par'){const o=GX.p[it.n]||(GX.p[it.n]={v:it.v,min:-5,max:5});if(!o.set||o.def!==it.v){o.v=it.v;o.def=it.v;o.set=1}need.add(it.n)}else if(it.used)for(const n of it.used)need.add(n)}
+ const need=new Set();for(const it of items){if(!it)continue;if(it.k==='par'){const o=GX.p[it.n]||(GX.p[it.n]={v:it.v,min:-5,max:5});if(!o.set||o.def!==it.v){o.v=it.v;o.def=it.v;o.set=1;if(it.v<o.min)o.min=Math.floor(it.v/5)*5;if(it.v>o.max)o.max=Math.ceil(it.v/5)*5}need.add(it.n)}else if(it.used)for(const n of it.used)need.add(n)}
  for(const n of need)if(!GX.p[n])GX.p[n]={v:1,min:-5,max:5};for(const n of Object.keys(GX.p))if(!need.has(n))delete GX.p[n];return{items,err}}
 function gxEl(){let o=$('#gp');if(o)return o;o=document.createElement('div');o.id='gp';o.className='gp';o.hidden=true;
  o.innerHTML='<div class="gph"><b>그래프</b><span class="gpst"></span><button type="button" id="gpShare" class="gpb">학생과 함께 보기</button><button type="button" id="gpPut" class="gpb">칠판에 넣기</button><button type="button" id="gpX" class="gpb" aria-label="닫기">✕</button></div>'+
@@ -1228,7 +1230,7 @@ function gxEl(){let o=$('#gp');if(o)return o;o=document.createElement('div');o.i
  o.querySelector('#gpX').onclick=gxClose;o.querySelector('#gpPut').onclick=gxPut;
  o.querySelector('#gpShare').onclick=()=>{gxShare=!gxShare;gxUI();gxSend(true);toast(gxShare?'학생 화면에도 같은 그래프가 떠요. 움직이면 같이 움직여요':'함께 보기를 껐어요')};
  const zoom=f=>{const[x0,x1,y0,y1]=GX.v,cx=(x0+x1)/2,cy=(y0+y1)/2;GX.v=[cx-(cx-x0)*f,cx+(x1-cx)*f,cy-(cy-y0)*f,cy+(y1-cy)*f];gxRender(true)};
- o.querySelector('#gxZi').onclick=()=>zoom(.6);o.querySelector('#gxZo').onclick=()=>zoom(1/.6);
+ o.querySelector('#gxZi').onclick=()=>{if(!gxFromPeer)zoom(.6)};o.querySelector('#gxZo').onclick=()=>{if(!gxFromPeer)zoom(1/.6)};
  o.querySelector('#gxFit').onclick=()=>{const cv=$('#gxc'),a=cv.clientWidth/cv.clientHeight||1.4;GX.v=[-6*a,6*a,-6,6];gxRender(true)};
  /* window: drag by the title bar, resize from the corner */
  const head=o.querySelector('.gph'),rs=o.querySelector('.gprs');let D=null;
@@ -1241,7 +1243,7 @@ function gxEl(){let o=$('#gp');if(o)return o;o=document.createElement('div');o.i
  try{const b=JSON.parse(localStorage.getItem('tb.gpbox')||'null');if(Array.isArray(b)&&b.length===4){o.style.left=Math.min(b[0],innerWidth-120)+'px';o.style.top=Math.min(b[1],innerHeight-80)+'px';o.style.width=b[2]+'px';o.style.height=b[3]+'px'}}catch(e){}
  /* graph: one finger moves, two fingers zoom */
  const cv=o.querySelector('#gxc');const P=new Map();let st=null;
- cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);st={v:[...GX.v],P:new Map([...P].map(([k,q])=>[k,[...q]]))}});
+ cv.addEventListener('pointerdown',e=>{if(gxFromPeer)return;cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);st={v:[...GX.v],P:new Map([...P].map(([k,q])=>[k,[...q]]))}});
  cv.addEventListener('pointermove',e=>{if(!P.has(e.pointerId)||!st)return;P.set(e.pointerId,[e.clientX,e.clientY]);const r=cv.getBoundingClientRect(),[x0,x1,y0,y1]=st.v,sx=(x1-x0)/r.width,sy=(y1-y0)/r.height;const ids=[...P.keys()];
   if(ids.length===1){const a=st.P.get(ids[0]),b=P.get(ids[0]);if(!a)return;const dx=(b[0]-a[0])*sx,dy=(b[1]-a[1])*sy;GX.v=[x0-dx,x1-dx,y0+dy,y1+dy]}
   else{const a0=st.P.get(ids[0]),a1=st.P.get(ids[1]),b0=P.get(ids[0]),b1=P.get(ids[1]);if(!a0||!a1)return;const f=Math.hypot(a0[0]-a1[0],a0[1]-a1[1])/Math.max(10,Math.hypot(b0[0]-b1[0],b0[1]-b1[1]));
@@ -1273,23 +1275,23 @@ function gxSliderVals(){const o=$('#gp');if(!o)return;for(const r of o.querySele
 function gxStopPlay(n){if(gxPlay&&(!n||gxPlay.n===n)){gxPlay=null;cancelAnimationFrame(gxRaf)}}
 function gxTick(){if(!gxPlay)return;const now=performance.now(),dt=Math.min(.05,(now-gxPlay.t)/1000);gxPlay.t=now;const q=GX.p[gxPlay.n];if(!q){gxPlay=null;return}
  const sp=(q.max-q.min)/4;q.v+=sp*dt*gxPlay.dir;if(q.v>=q.max){q.v=q.max;gxPlay.dir=-1}if(q.v<=q.min){q.v=q.min;gxPlay.dir=1}q.v=+q.v.toFixed(3);q.set=1;gxRender(true);gxRaf=requestAnimationFrame(gxTick)}
-function gxUI(){const o=$('#gp');if(!o)return;const b=o.querySelector('#gpShare');b.classList.toggle('on',gxShare);b.textContent=gxShare?'함께 보는 중':'학생과 함께 보기';b.hidden=me.role!=='teacher';
+function gxUI(){const o=$('#gp');if(!o)return;o.classList.toggle('ro',!!gxFromPeer);for(const i of o.querySelectorAll('.gpl input,.gpl button'))i.disabled=!!gxFromPeer;const b=o.querySelector('#gpShare');b.classList.toggle('on',gxShare);b.textContent=gxShare?'함께 보는 중':'학생과 함께 보기';b.hidden=me.role!=='teacher';
  o.querySelector('.gpst').textContent=gxFromPeer?'선생님과 함께 보는 중':''}
 function gxRender(changed){const o=$('#gp');if(!o||o.hidden)return;const cv=o.querySelector('#gxc'),d=Math.min(2,window.devicePixelRatio||1),W=Math.round(cv.clientWidth*d),H=Math.round(cv.clientHeight*d);
- const{items,err}=gxItems();gxRows();o.querySelector('.gperr').textContent=err.join(' · ');
+ const{items,err}=gxItems();gxRows();if(gxFromPeer)for(const i of o.querySelectorAll('.gpl input,.gpl button'))i.disabled=true;o.querySelector('.gperr').textContent=err.join(' · ');
  if(W&&H){if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;gxDraw(cv,items,GX.v,d)}
  if(changed){try{localStorage.setItem('tb.graph2',JSON.stringify(GX))}catch(e){}gxSend()}}
 let gxLast=0;function gxSend(now){if(me.role!=='teacher')return;clearTimeout(gxSendT);const run=()=>{gxLast=Date.now();setPres({gx:gxShare&&!$('#gp').hidden?{e:GX.e,v:GX.v.map(n=>+n.toPrecision(6)),p:GX.p}:null})};const w=90-(Date.now()-gxLast);if(now||w<=0)run();else gxSendT=setTimeout(run,w)}
 function gxOpen(){const o=gxEl();o.hidden=false;gxUI();requestAnimationFrame(()=>{if(!o.style.left){const sr=stage.getBoundingClientRect();o.style.left=Math.max(8,sr.right-o.offsetWidth-16)+'px';o.style.top=Math.max(8,sr.top+16)+'px'}gxRender(true)})}
-function gxClose(){const o=$('#gp');if(!o)return;o.hidden=true;gxStopPlay();if(gxShare){gxShare=false;gxSend(true)}gxFromPeer=false}
+function gxClose(){const o=$('#gp');if(!o)return;if(gxFromPeer)gxDismiss=true;o.hidden=true;gxStopPlay();if(gxShare){gxShare=false;gxSend(true)}gxFromPeer=false}
 async function gxPut(){const{items,err}=gxItems();if(!items.some(it=>it&&it.k!=='par')){toast(err[0]||'식을 입력해 주세요');return}
  const pv=$('#gxc'),a=pv.clientWidth/pv.clientHeight||1.4,W=1500,H=Math.round(W/a);const cv=document.createElement('canvas');cv.width=W;cv.height=H;gxDraw(cv,items,GX.v,W/Math.max(300,pv.clientWidth));
  try{await placeImage(cv,'image/png',1,'그래프',620)}catch(e){toast('그래프를 넣지 못했어요',3500)}}
 /* student side: follow the teacher's shared graph */
-function gxPeer(g){if(me.role==='teacher')return;if(!g){if(gxFromPeer){const o=$('#gp');if(o)o.hidden=true;gxFromPeer=false;gxStopPlay()}return}
+let gxDismiss=false;function gxPeer(g){if(me.role==='teacher')return;if(!g){gxDismiss=false;if(gxFromPeer){const o=$('#gp');if(o)o.hidden=true;gxFromPeer=false;gxStopPlay()}return}
  if(!Array.isArray(g.e)||!Array.isArray(g.v)||g.v.length!==4||!g.v.every(isFinite))return;
  GX={e:g.e.slice(0,8).map(t=>String(t).slice(0,120)),v:g.v.map(Number),p:{}};for(const[n,q]of Object.entries(g.p||{})){if(/^[a-z]$/.test(n)&&q&&isFinite(q.v))GX.p[n]={v:+q.v,min:isFinite(q.min)?+q.min:-5,max:isFinite(q.max)?+q.max:5,set:1,def:+q.v}}
- const o=gxEl();if(o.hidden){o.hidden=false;gxFromPeer=true;gxUI();requestAnimationFrame(()=>{if(!o.style.left){const sr=stage.getBoundingClientRect();o.style.left=Math.max(8,sr.right-o.offsetWidth-16)+'px';o.style.top=Math.max(8,sr.top+16)+'px'}gxRender()})}else{gxFromPeer=true;gxUI();gxRender()}}
+ const o=gxEl();if(o.hidden){if(gxDismiss)return;o.hidden=false;gxFromPeer=true;gxRender();gxUI();requestAnimationFrame(()=>{if(!o.style.left){const sr=stage.getBoundingClientRect();o.style.left=Math.max(8,sr.right-o.offsetWidth-16)+'px';o.style.top=Math.max(8,sr.top+16)+'px'}gxRender()})}else{gxFromPeer=true;gxRender();gxUI()}}
 $('#graphBtn').onclick=()=>{const o=$('#gp');if(o&&!o.hidden){gxClose();return}gxOpen()};
 addEventListener('resize',()=>gxRender());
 
