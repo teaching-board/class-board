@@ -284,7 +284,7 @@ details p{margin:8px 0}
  <div class="stage" id="stage">
   <div class="desk" id="desk">
   <div class="paper" id="paper"><canvas id="bg"></canvas><canvas id="ink"></canvas><canvas id="ov"></canvas>
-   <div class="selbar" id="selbar"><div class="smtop"><button type="button" data-a="cut"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/></svg><span>오려두기</span></button><button type="button" data-a="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg><span>복사하기</span></button><button type="button" data-a="del" class="del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>삭제</span></button></div><div class="smlist"><button type="button" data-a="dup">복제</button><button type="button" data-a="rs">크기 조정</button><button type="button" data-a="col">색상</button><button type="button" data-a="shot">스크린샷 촬영</button></div><div class="smcol" hidden></div></div><div class="selbar pastebar" id="pastebar"><div class="smlist"><button type="button" id="pasteBtn">붙여넣기</button></div></div></div>
+   <div class="selbar" id="selbar"><div class="smtop"><button type="button" data-a="cut"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/></svg><span>오려두기</span></button><button type="button" data-a="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg><span>복사하기</span></button><button type="button" data-a="del" class="del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>삭제</span></button></div><div class="smlist"><button type="button" data-a="dup">복제</button><button type="button" data-a="rs">크기 조정 · 회전</button><button type="button" data-a="col">색상</button><button type="button" data-a="shot">스크린샷 촬영</button></div><div class="smcol" hidden></div></div><div class="selbar pastebar" id="pastebar"><div class="smlist"><button type="button" id="pasteBtn">붙여넣기</button></div></div></div>
   <div class="pin" id="pin" hidden><div class="pinbar"><span id="pinLbl">옆에 띄움</span><button id="pinSwap" title="이 페이지를 크게 띄워서 필기해요">여기에 쓰기</button><button id="pinOff" aria-label="옆 화면 닫기" title="닫기">×</button></div><canvas id="pinc"></canvas></div>
   </div>
  </div>
@@ -383,7 +383,7 @@ function cleanPage(p){if(!p||!okId(p.id))return null;const h=+p.h;const o={id:p.
 const isDoc=pg=>pg&&pg.d!=null;const isMat=pg=>pg&&(pg.bg||pg.d!=null);
 function cleanPts(a,max){if(!Array.isArray(a)||a.length>max||a.length%3)return null;for(const v of a)if(typeof v!=='number'||!isFinite(v))return null;return a}
 function cleanStroke(s){if(!s||!okId(s.id)||!okId(s.p))return null;const pts=cleanPts(s.pts,CHUNK*3+30);if(!pts||!pts.length)return null;const w=+s.w;
- if(s.t==='img'){if(!okUrl(s.src)||pts.length!==6)return null;return{id:s.id,g:okId(s.g)?s.g:s.id,p:s.p,t:'img',src:s.src,c:'#000000',w:0,pts}}
+ if(s.t==='img'){if(!okUrl(s.src)||pts.length!==6)return null;const o={id:s.id,g:okId(s.g)?s.g:s.id,p:s.p,t:'img',src:s.src,c:'#000000',w:0,pts};const an=+s.a;if(isFinite(an)&&Math.abs(an)>1e-4)o.a=+(Math.atan2(Math.sin(an),Math.cos(an))).toFixed(4);return o}
  return{id:s.id,g:okId(s.g)?s.g:s.id,p:s.p,c:typeof s.c==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.c)?s.c:'#1b1b1f',w:w>0&&w<80?w:3,t:s.t==='hl'?'hl':'pen',pts}}
 
 try{const d=JSON.parse(localStorage.getItem(LS)||'null');
@@ -483,7 +483,8 @@ function pdfRender(pg,px){const url=docs[pg.d];if(!url)return null;const base=ur
    if(t<=4){for(const[k,c0]of rCache)if(c0.width>500&&!k.startsWith(base)){rCache.delete(k);c0.width=c0.height=0}setTimeout(()=>{if(pages[cur]&&pages[cur].id===pg.id)drawBg()},1500*t)}
    else{rFail.add(base);if(pages[cur]&&pages[cur].id===pg.id)drawBg()}})}
  return best}
-function drawImgObj(c,s){const p=s.pts,x=Math.min(p[0],p[3]),y=Math.min(p[1],p[4]),w=Math.abs(p[3]-p[0]),h=Math.abs(p[4]-p[1]);const im=getImg(s.src);
+function drawImgObj(c,s){const p=s.pts;let x=Math.min(p[0],p[3]),y=Math.min(p[1],p[4]);const w=Math.abs(p[3]-p[0]),h=Math.abs(p[4]-p[1]);const im=getImg(s.src);
+ if(s.a){c.save();c.translate(x+w/2,y+h/2);c.rotate(s.a);drawImgObj(c,{...s,a:0,pts:[-w/2,-h/2,0,w/2,h/2,0]});c.restore();return}
  if(im.complete&&im.naturalWidth){c.save();c.imageSmoothingQuality='high';c.drawImage(im,x,y,w,h);c.restore()}else{c.save();c.fillStyle='rgba(120,130,150,.12)';c.fillRect(x,y,w,h);c.fillStyle='#8a857d';c.font='18px "IBM Plex Sans KR",sans-serif';c.fillText(im.failed?'사진을 불러오지 못했어요':'사진 불러오는 중…',x+12,y+28);c.restore()}}
 function hlBand(c,col,w,pts){const n=pts.length/3;if(!n)return;const p=n>2?smoothPts(pts,3):pts;c.save();c.globalAlpha=.5;c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(p[0],p[1]);if(n===1)c.lineTo(p[0]+.01,p[1]);
  for(let i=1;i<n;i++){const x=p[i*3],y=p[i*3+1];if(i<n-1)c.quadraticCurveTo(x,y,(x+p[i*3+3])/2,(y+p[i*3+4])/2);else c.lineTo(x,y)}c.stroke();c.restore()}
@@ -556,14 +557,20 @@ function drawOv(){const c=ov.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clea
  const k1=twOf(pages[cur])/cssW;
  if(lasso&&lasso.length>3){busy=true;c.save();c.lineWidth=1.6*k1;c.setLineDash([5*k1,4*k1]);c.strokeStyle='#2f7cf6';c.beginPath();c.moveTo(lasso[0],lasso[1]);for(let i=2;i<lasso.length;i+=2)c.lineTo(lasso[i],lasso[i+1]);c.stroke();c.restore()}
  if(sel&&sel.p===pid){const dx=moving?moving.dx:0,dy=moving?moving.dy:0;
-  const sc=moving&&moving.mode==='scale'?moving:null;
-  if(moving){busy=true;c.save();if(sc){c.translate(sc.ax,sc.ay);c.scale(sc.f,sc.f);c.translate(-sc.ax,-sc.ay)}else c.translate(dx,dy);drawSet(c,[...sel.ids].map(id=>strokes.get(id)).filter(Boolean));c.restore()}
+  const sc=moving&&moving.mode==='scale'?moving:null,ro=moving&&moving.mode==='rot'?moving:null;
+  const xf=()=>{if(ro){c.translate(ro.cx,ro.cy);c.rotate(ro.ang);c.translate(-ro.cx,-ro.cy)}else if(sc){c.translate(sc.ax,sc.ay);c.scale(sc.f,sc.f);c.translate(-sc.ax,-sc.ay)}else c.translate(dx,dy)};
+  if(moving){busy=true;c.save();xf();drawSet(c,[...sel.ids].map(id=>strokes.get(id)).filter(Boolean));c.restore()}
   const b=sel.box;c.save();c.lineWidth=1.6*k1;c.setLineDash([5*k1,4*k1]);c.strokeStyle='#2f7cf6';const bw=(b[2]-b[0])*(sc?sc.f:1),bh=(b[3]-b[1])*(sc?sc.f:1);
-  if(sc){c.translate(sc.ax,sc.ay);c.scale(sc.f,sc.f);c.translate(-sc.ax,-sc.ay)}else c.translate(dx,dy);
+  xf();
   if(sel.poly&&!sel.rs){const P=sel.poly;c.beginPath();c.moveTo(P[0],P[1]);for(let i=2;i<P.length;i+=2)c.lineTo(P[i],P[i+1]);c.closePath();c.lineWidth=1.6*k1/(sc?sc.f:1);c.stroke()}
   else{const pd=6*k1;c.beginPath();c.roundRect?c.roundRect(b[0]-pd,b[1]-pd,b[2]-b[0]+2*pd,b[3]-b[1]+2*pd,8*k1):c.rect(b[0]-pd,b[1]-pd,b[2]-b[0]+2*pd,b[3]-b[1]+2*pd);c.lineWidth=1.6*k1/(sc?sc.f:1);c.stroke()}
   c.restore();
-  if(sel.rs){c.save();c.setLineDash([]);c.strokeStyle='#2f7cf6';c.fillStyle='#fff';c.lineWidth=2*k1;c.beginPath();c.arc(b[0]+dx+bw,b[1]+dy+bh,9*k1,0,7);c.fill();c.stroke();c.restore()}}
+  if(sel.rs){c.save();xf();c.setLineDash([]);c.strokeStyle='#2f7cf6';c.fillStyle='#fff';c.lineWidth=2*k1;
+   if(!ro){const f=sc?sc.f:1;c.lineWidth=2*k1/f;c.beginPath();c.arc(b[2],b[3],9*k1/f,0,7);c.fill();c.stroke();c.lineWidth=2*k1}
+   if(!sc){const hx=(b[0]+b[2])/2,hy=b[1]-34*k1;c.beginPath();c.moveTo(hx,b[1]-6*k1);c.lineTo(hx,hy+9*k1);c.stroke();c.beginPath();c.arc(hx,hy,9*k1,0,7);c.fill();c.stroke();
+    c.beginPath();c.arc(hx,hy,4.2*k1,-2.6,1.4);c.stroke()}
+   c.restore();
+   if(ro){c.save();c.fillStyle='#2f7cf6';c.font=(13*k1)+'px system-ui,sans-serif';c.textAlign='center';c.fillText(Math.round(ro.ang*180/Math.PI)+'°',ro.cx,ro.cy);c.restore()}}}
  for(const[k,L]of lasers){let a=1;if(!L.on&&L.up!=null){const t=now-L.up-LZ_HOLD;if(t>0)a=1-t/LZ_FADE;if(a<=0||!L.strokes.length){lasers.delete(k);continue}}busy=true;
   for(const st of L.strokes){if(st.page!==pid||!st.pts.length)continue;const P=st.pts,c=LC;
    const path=()=>{c.beginPath();c.moveTo(P[0][0],P[0][1]);if(P.length===1)c.lineTo(P[0][0]+.01,P[0][1]);for(let i=1;i<P.length;i++){if(i<P.length-1)c.quadraticCurveTo(P[i][0],P[i][1],(P[i][0]+P[i+1][0])/2,(P[i][1]+P[i+1][1])/2);else c.lineTo(P[i][0],P[i][1])}};
@@ -689,8 +696,9 @@ const stopTouch=e=>{const t=e.touches[0]||e.changedTouches[0];if((t&&t.touchType
 ov.addEventListener('touchstart',stopTouch,{passive:false});ov.addEventListener('touchmove',stopTouch,{passive:false});
 paper.addEventListener('selectstart',e=>e.preventDefault());ov.addEventListener('contextmenu',e=>e.preventDefault());
 /* selection */
-function selBox(ids){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const id of ids){const s=strokes.get(id);if(!s)continue;const r=s.w/2+3;
- for(let i=0;i<s.pts.length;i+=3){const x=s.pts[i],y=s.pts[i+1];if(x-r<a)a=x-r;if(y-r<b)b=y-r;if(x+r>c)c=x+r;if(y+r>d)d=y+r}}return[a,b,c,d]}
+function imgCorners(s){const p=s.pts,cx=(p[0]+p[3])/2,cy=(p[1]+p[4])/2,w=Math.abs(p[3]-p[0])/2,h=Math.abs(p[4]-p[1])/2,co=Math.cos(s.a||0),si=Math.sin(s.a||0);const o=[];for(const[u,v]of[[-w,-h],[w,-h],[w,h],[-w,h]])o.push(cx+u*co-v*si,cy+u*si+v*co,0);return o}
+function selBox(ids){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const id of ids){const s=strokes.get(id);if(!s)continue;const r=s.w/2+3;const P=s.t==='img'&&s.a?imgCorners(s):s.pts;
+ for(let i=0;i<P.length;i+=3){const x=P[i],y=P[i+1];if(x-r<a)a=x-r;if(y-r<b)b=y-r;if(x+r>c)c=x+r;if(y+r>d)d=y+r}}return[a,b,c,d]}
 function setSel(ids,poly){if(!ids.size){clearSel();return}sel={ids,p:pages[cur].id,box:selBox(ids),poly:poly||null,rs:false};$('#pastebar').classList.remove('on');showBar();kick()}
 function clearSel(quiet){$('#pastebar').classList.remove('on');if(!sel&&!lasso&&!moving)return;sel=null;lasso=null;moving=null;$('#selbar').classList.remove('on');if(!quiet){drawInk();drawOv()}}
 function refreshSel(){if(!sel)return;for(const id of[...sel.ids])if(!strokes.has(id))sel.ids.delete(id);if(!sel.ids.size){clearSel();return}sel.box=selBox(sel.ids);if(!moving)showBar();kick()}
@@ -723,7 +731,9 @@ ov.addEventListener('pointerdown',e=>{
  if(tool==='pen'||tool==='hl'){const id=uid();drawing={id,g:id,p:pages[cur].id,c:tool==='hl'?hlC:penC,w:tool==='hl'?hlW:penW,t:tool,pts:[r1(x),r1(y),prOf(e)],pred:null,raw:null};sentN=0;lastSent=performance.now();kick()}
  else if(tool==='select'){const b=sel&&sel.p===pages[cur].id?sel.box:null,pad=8/Z;
   const hr=18*twOf(pages[cur])/cssW;
-  if(b&&sel.rs&&Math.hypot(x-b[2],y-b[3])<hr){moving={mode:'scale',ax:b[0],ay:b[1],bx:b[2],by:b[3],f:1,dx:0,dy:0};$('#selbar').classList.remove('on');drawInk();kick()}
+  const rcx=b?(b[0]+b[2])/2:0,rcy=b?(b[1]+b[3])/2:0,rhy=b?b[1]-34*twOf(pages[cur])/cssW:0;
+  if(b&&sel.rs&&Math.hypot(x-rcx,y-rhy)<hr){moving={mode:'rot',cx:rcx,cy:rcy,a0:Math.atan2(y-rcy,x-rcx),ang:0,dx:0,dy:0};$('#selbar').classList.remove('on');drawInk();kick()}
+  else if(b&&sel.rs&&Math.hypot(x-b[2],y-b[3])<hr){moving={mode:'scale',ax:b[0],ay:b[1],bx:b[2],by:b[3],f:1,dx:0,dy:0};$('#selbar').classList.remove('on');drawInk();kick()}
   else if(b&&(sel.poly?inPoly(x,y,sel.poly)||x>=b[0]-pad&&x<=b[2]+pad&&y>=b[1]-pad&&y<=b[3]+pad:x>=b[0]-pad&&x<=b[2]+pad&&y>=b[1]-pad&&y<=b[3]+pad)){menuWasOn=$('#selbar').classList.contains('on');moving={mode:'move',sx:x,sy:y,dx:0,dy:0};$('#selbar').classList.remove('on');drawInk();kick()}
   else{clearSel(true);lasso=[r1(x),r1(y)];drawInk();kick()}}
  else if(tool==='eraser'){erased=[];eraseAt(x,y)}
@@ -736,7 +746,8 @@ ov.addEventListener('pointermove',e=>{if(e.pointerId!==activeP)return;
   const pe=(e.getPredictedEvents&&e.getPredictedEvents())||[];drawing.pred=[];for(const ev of pe.slice(0,2)){const[x,y]=toPage(ev);drawing.pred.push(x,y,p[p.length-1])}
   const now=performance.now();if(now-lastSent>66)sendLive();kick()}
  else if(tool==='select'){const[x,y]=toPage(e);
-  if(moving&&moving.mode==='scale'){const m=moving,fx=(x-m.ax)/Math.max(1,m.bx-m.ax),fy=(y-m.ay)/Math.max(1,m.by-m.ay);m.f=Math.max(.1,Math.min(8,(fx+fy)/2));kick()}
+  if(moving&&moving.mode==='rot'){const m=moving;let a=Math.atan2(y-m.cy,x-m.cx)-m.a0;a=Math.atan2(Math.sin(a),Math.cos(a));const deg=a*180/Math.PI,sn=Math.round(deg/90)*90;if(Math.abs(deg-sn)<4)a=sn*Math.PI/180;m.ang=a;kick()}
+  else if(moving&&moving.mode==='scale'){const m=moving,fx=(x-m.ax)/Math.max(1,m.bx-m.ax),fy=(y-m.ay)/Math.max(1,m.by-m.ay);m.f=Math.max(.1,Math.min(8,(fx+fy)/2));kick()}
   else if(moving){moving.dx=x-moving.sx;moving.dy=y-moving.sy;kick()}
   else if(lasso){for(const ev of list){const[a,b]=toPage(ev);const l=lasso.length;if(Math.hypot(a-lasso[l-2],b-lasso[l-1])>2)lasso.push(r1(a),r1(b))}kick()}}
  else if(tool==='eraser'){for(const ev of list){const[x,y]=toPage(ev);eraseAt(x,y)}}
@@ -754,7 +765,14 @@ function endPointer(e){if(e.pointerId!==activeP)return;activeP=null;
   if(n<=CHUNK)chunks.push({...base,pts:p});else for(let i=0,k=0;i<n-1;i+=CHUNK-1,k++){chunks.push({...base,id:d.id+'.'+k,pts:p.slice(i*3,Math.min(n,i+CHUNK)*3)})}
   commit(chunks);pushUndo({type:'add',strokes:chunks});sendStrokes(chunks);drawInk();kick()}
  else if(tool==='select'){
-  if(moving&&moving.mode==='scale'){const m=moving;moving=null;
+  if(moving&&moving.mode==='rot'){const m=moving;moving=null;
+   if(sel&&Math.abs(m.ang)>.002){const co=Math.cos(m.ang),si=Math.sin(m.ang),R=(px,py)=>[m.cx+(px-m.cx)*co-(py-m.cy)*si,m.cy+(px-m.cx)*si+(py-m.cy)*co];const before=[],after=[];
+    for(const id of sel.ids){const s=strokes.get(id);if(!s)continue;before.push(s);
+     if(s.t==='img'){const p=s.pts,w=Math.abs(p[3]-p[0])/2,h=Math.abs(p[4]-p[1])/2,[nx,ny]=R((p[0]+p[3])/2,(p[1]+p[4])/2);after.push({...s,pts:[r1(nx-w),r1(ny-h),0,r1(nx+w),r1(ny+h),0],a:+((s.a||0)+m.ang).toFixed(4)});continue}
+     const pts=s.pts.slice();for(let i=0;i<pts.length;i+=3){const[nx,ny]=R(pts[i],pts[i+1]);pts[i]=r1(nx);pts[i+1]=r1(ny)}after.push({...s,pts})}
+    commit(after);pushUndo({type:'mv',before,after});sendStrokes(after);sel.box=selBox(sel.ids);if(sel.poly){const P=sel.poly.slice();for(let i=0;i<P.length;i+=2){const[nx,ny]=R(P[i],P[i+1]);P[i]=r1(nx);P[i+1]=r1(ny)}sel.poly=P}}
+   drawInk();showBar();kick()}
+  else if(moving&&moving.mode==='scale'){const m=moving;moving=null;
    if(sel&&Math.abs(m.f-1)>.01){const before=[],after=[];for(const id of sel.ids){const s=strokes.get(id);if(!s)continue;before.push(s);const pts=s.pts.slice();for(let i=0;i<pts.length;i+=3){pts[i]=r1(m.ax+(pts[i]-m.ax)*m.f);pts[i+1]=r1(m.ay+(pts[i+1]-m.ay)*m.f)}
      after.push({...s,pts,w:s.t==='img'?0:Math.max(.3,Math.min(79,r1(s.w*m.f)))})}
     commit(after);pushUndo({type:'mv',before,after});sendStrokes(after);sel.box=selBox(sel.ids);if(sel.poly)sel.poly=sel.poly.map((v,i)=>r1(i%2?m.ay+(v-m.ay)*m.f:m.ax+(v-m.ax)*m.f))}
@@ -1297,6 +1315,7 @@ addEventListener('resize',()=>gxRender());
 
 
 /* ===== 올가미 메뉴 (GoodNotes-style): 오려두기 · 복사하기 · 삭제 · 복제 · 크기 조정 · 색상 · 스크린샷 ===== */
+window.__selInfo=()=>{if(!sel)return null;const b=sel.box,pg=pages[cur],k=cssW/twOf(pg),r=ov.getBoundingClientRect();return{l:r.left+(b[0]+mOf(pg))*k,t:r.top+(b[1]+vOf(pg))*k,r:r.left+(b[2]+mOf(pg))*k,b:r.top+(b[3]+vOf(pg))*k}};
 function selStrokes(){return sel?[...sel.ids].map(id=>strokes.get(id)).filter(Boolean):[]}
 function cloneStrokes(list,dx,dy,pid){const gm=new Map(),out=[];for(const s of list){let g=gm.get(s.g);if(!g){g=uid();gm.set(s.g,g)}const suf=String(s.id).includes('.')?'.'+String(s.id).split('.').pop():'';
   const pts=s.pts.slice();for(let i=0;i<pts.length;i+=3){pts[i]=r1(pts[i]+dx);pts[i+1]=r1(pts[i+1]+dy)}out.push({...s,id:suf?g+suf:g,g,p:pid,pts})}return out}
@@ -1324,7 +1343,7 @@ $('#selbar').addEventListener('click',e=>{const b=e.target.closest('button');if(
  else if(a==='cut'){if(selCopy()){deleteSel();toast('오려두었어요. 빈 곳을 탭하면 붙여넣기가 나와요',3000)}}
  else if(a==='del')deleteSel();
  else if(a==='dup'){const off=24,L=cloneStrokes(selStrokes(),off,off,pages[cur].id);const poly=sel.poly?sel.poly.map(v=>r1(v+off)):null;addStrokes(L,poly);toast('복제했어요')}
- else if(a==='rs'){sel.rs=true;$('#selbar').classList.remove('on');drawOv();kick();toast('오른쪽 아래 점을 끌어 크기를 바꿔요',3000)}
+ else if(a==='rs'){sel.rs=true;$('#selbar').classList.remove('on');drawOv();kick();toast('오른쪽 아래 점: 크기 · 위쪽 동그라미: 회전 (90°마다 딱 맞춰져요)',3500)}
  else if(a==='col'){const box=$('#selbar').querySelector('.smcol');if(!box.hidden){box.hidden=true;return}box.textContent='';for(const c of PEN_C.concat(HL_C)){const d=document.createElement('button');d.type='button';d.dataset.c=c;d.style.background=c;d.title=c;box.append(d)}box.hidden=false;showBarPos()}
  else if(a==='shot'){$('#selbar').classList.remove('on');selShot()}});
 function showBarPos(){const keep=$('#selbar').querySelector('.smcol').hidden;showBar();$('#selbar').querySelector('.smcol').hidden=keep}
